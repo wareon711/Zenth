@@ -1,0 +1,590 @@
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Sender};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+use windows::core::{implement, BSTR, Interface, PCSTR};
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
+use windows::Win32::Graphics::Direct3D::{
+    D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0,
+    D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
+    D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
+};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11CreateDevice, ID3D11Buffer, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread,
+    ID3D11PixelShader, ID3D11RenderTargetView, ID3D11SamplerState, ID3D11ShaderResourceView,
+    ID3D11Texture2D, ID3D11VertexShader, D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_RENDER_TARGET,
+    D3D11_BIND_SHADER_RESOURCE, D3D11_BUFFER_DESC, D3D11_COMPARISON_NEVER,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_FILTER_MIN_MAG_MIP_LINEAR,
+    D3D11_SAMPLER_DESC, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_TEXTURE_ADDRESS_CLAMP,
+    D3D11_USAGE_DEFAULT, D3D11_VIEWPORT,
+};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
+};
+use windows::Win32::Graphics::Dxgi::{
+    IDXGIDevice, IDXGIDevice1, IDXGIFactory2, IDXGISwapChain1, DXGI_PRESENT,
+    DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
+};
+use windows::Win32::Media::MediaFoundation::{
+    CLSID_MFMediaEngineClassFactory, IMFMediaEngine, IMFMediaEngineClassFactory,
+    IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, IMFDXGIDeviceManager, MFARGB,
+    MFCreateAttributes, MFCreateDXGIDeviceManager, MFStartup, MFVideoNormalizedRect,
+    MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_DXGI_MANAGER, MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT,
+    MF_VERSION, MFSTARTUP_NOSOCKET,
+};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+};
+
+#[implement(IMFMediaEngineNotify)]
+struct Notify;
+
+impl IMFMediaEngineNotify_Impl for Notify_Impl {
+    fn EventNotify(&self, _event: u32, _param1: usize, _param2: u32) -> windows::core::Result<()> {
+        Ok(())
+    }
+}
+
+enum Cmd {
+    Play { wall: isize, path: PathBuf, sw: i32, sh: i32, fit: u8, speed: u32, volume: u32 },
+    Pause(bool),
+    Apply { fit: u8, speed: u32, volume: u32 },
+    Stop,
+}
+
+static TX: OnceLock<Sender<Cmd>> = OnceLock::new();
+
+pub unsafe fn init_mf() {
+    let _ = TX.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Cmd>();
+        std::thread::spawn(move || render_thread(rx));
+        tx
+    });
+}
+
+pub unsafe fn stop() {
+    if let Some(tx) = TX.get() {
+        let _ = tx.send(Cmd::Stop);
+    }
+}
+
+pub unsafe fn play(wall: isize, path: &Path, sw: i32, sh: i32, fit: u8, speed: u32, volume: u32) -> bool {
+    init_mf();
+    if let Some(tx) = TX.get() {
+        let _ = tx.send(Cmd::Play {
+            wall,
+            path: path.to_path_buf(),
+            sw,
+            sh,
+            fit,
+            speed,
+            volume,
+        });
+        return true;
+    }
+    false
+}
+
+pub unsafe fn set_paused(paused: bool) {
+    if let Some(tx) = TX.get() {
+        let _ = tx.send(Cmd::Pause(paused));
+    }
+}
+
+pub unsafe fn apply(fit: u8, speed: u32, volume: u32) {
+    if let Some(tx) = TX.get() {
+        let _ = tx.send(Cmd::Apply { fit, speed, volume });
+    }
+}
+
+struct Gpu {
+    device: ID3D11Device,
+    ctx: ID3D11DeviceContext,
+    dxgi_mgr: IMFDXGIDeviceManager,
+}
+
+struct Blender {
+    vs: ID3D11VertexShader,
+    ps: ID3D11PixelShader,
+    samp: ID3D11SamplerState,
+    cb: ID3D11Buffer,
+    tex_a: ID3D11Texture2D,
+    tex_b: ID3D11Texture2D,
+    srv_a: ID3D11ShaderResourceView,
+    srv_b: ID3D11ShaderResourceView,
+}
+
+const HLSL: &str = r#"
+Texture2D texA : register(t0);
+Texture2D texB : register(t1);
+SamplerState samp : register(s0);
+cbuffer Params : register(b0) { float alpha; float3 pad; };
+struct VOut { float4 pos : SV_Position; float2 uv : TEXCOORD; };
+VOut VS(uint id : SV_VertexID) {
+    VOut o;
+    o.uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(o.uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    return o;
+}
+float4 PS(VOut i) : SV_Target {
+    float4 a = texA.Sample(samp, i.uv);
+    float4 b = texB.Sample(samp, i.uv);
+    return lerp(a, b, alpha);
+}
+"#;
+
+unsafe fn compile_shader(entry: &[u8], target: &[u8]) -> Option<Vec<u8>> {
+    let mut blob = None;
+    D3DCompile(
+        HLSL.as_ptr() as *const _,
+        HLSL.len(),
+        PCSTR::null(),
+        None,
+        None,
+        PCSTR(entry.as_ptr()),
+        PCSTR(target.as_ptr()),
+        0,
+        0,
+        &mut blob,
+        None,
+    )
+    .ok()?;
+    let b = blob?;
+    let ptr = b.GetBufferPointer() as *const u8;
+    let len = b.GetBufferSize();
+    Some(std::slice::from_raw_parts(ptr, len).to_vec())
+}
+
+unsafe fn create_blender(device: &ID3D11Device, sw: i32, sh: i32) -> Option<Blender> {
+    let vs_bc = compile_shader(b"VS\0", b"vs_4_0\0")?;
+    let ps_bc = compile_shader(b"PS\0", b"ps_4_0\0")?;
+    let mut vs = None;
+    let mut ps = None;
+    device.CreateVertexShader(&vs_bc, None, Some(&mut vs)).ok()?;
+    device.CreatePixelShader(&ps_bc, None, Some(&mut ps)).ok()?;
+
+    let sdesc = D3D11_SAMPLER_DESC {
+        Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
+        AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
+        AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
+        AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
+        ComparisonFunc: D3D11_COMPARISON_NEVER,
+        MaxLOD: f32::MAX,
+        ..Default::default()
+    };
+    let mut samp = None;
+    device.CreateSamplerState(&sdesc, Some(&mut samp)).ok()?;
+
+    let cdesc = D3D11_BUFFER_DESC {
+        ByteWidth: 16,
+        Usage: D3D11_USAGE_DEFAULT,
+        BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+        ..Default::default()
+    };
+    let mut cb = None;
+    device.CreateBuffer(&cdesc, None, Some(&mut cb)).ok()?;
+
+    let tdesc = D3D11_TEXTURE2D_DESC {
+        Width: sw.max(1) as u32,
+        Height: sh.max(1) as u32,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Usage: D3D11_USAGE_DEFAULT,
+        BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+        ..Default::default()
+    };
+    let mut tex_a = None;
+    let mut tex_b = None;
+    device.CreateTexture2D(&tdesc, None, Some(&mut tex_a)).ok()?;
+    device.CreateTexture2D(&tdesc, None, Some(&mut tex_b)).ok()?;
+    let (tex_a, tex_b) = (tex_a?, tex_b?);
+
+    let mut srv_a = None;
+    let mut srv_b = None;
+    device.CreateShaderResourceView(&tex_a, None, Some(&mut srv_a)).ok()?;
+    device.CreateShaderResourceView(&tex_b, None, Some(&mut srv_b)).ok()?;
+
+    Some(Blender {
+        vs: vs?,
+        ps: ps?,
+        samp: samp?,
+        cb: cb?,
+        tex_a,
+        tex_b,
+        srv_a: srv_a?,
+        srv_b: srv_b?,
+    })
+}
+
+unsafe fn draw_blend(gpu: &Gpu, b: &Blender, back: &ID3D11Texture2D, sw: i32, sh: i32, alpha: f32) {
+    let mut rtv: Option<ID3D11RenderTargetView> = None;
+    if gpu.device.CreateRenderTargetView(back, None, Some(&mut rtv)).is_err() {
+        return;
+    }
+    let Some(rtv) = rtv else { return };
+    let data = [alpha, 0.0f32, 0.0, 0.0];
+    gpu.ctx.UpdateSubresource(&b.cb, 0, None, data.as_ptr() as *const _, 0, 0);
+
+    let vp = D3D11_VIEWPORT {
+        TopLeftX: 0.0,
+        TopLeftY: 0.0,
+        Width: sw as f32,
+        Height: sh as f32,
+        MinDepth: 0.0,
+        MaxDepth: 1.0,
+    };
+    gpu.ctx.OMSetRenderTargets(Some(&[Some(rtv)]), None);
+    gpu.ctx.RSSetViewports(Some(&[vp]));
+    gpu.ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    gpu.ctx.VSSetShader(&b.vs, None);
+    gpu.ctx.PSSetShader(&b.ps, None);
+    gpu.ctx.PSSetConstantBuffers(0, Some(&[Some(b.cb.clone())]));
+    gpu.ctx.PSSetSamplers(0, Some(&[Some(b.samp.clone())]));
+    gpu.ctx.PSSetShaderResources(0, Some(&[Some(b.srv_a.clone()), Some(b.srv_b.clone())]));
+    gpu.ctx.Draw(3, 0);
+    let _ = gpu.ctx.PSSetShaderResources(0, Some(&[None, None]));
+}
+
+unsafe fn create_gpu() -> Option<Gpu> {
+    let levels = [
+        D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_0,
+        D3D_FEATURE_LEVEL_10_1,
+        D3D_FEATURE_LEVEL_10_0,
+    ];
+    let mut dev: Option<ID3D11Device> = None;
+    let mut ctx: Option<ID3D11DeviceContext> = None;
+    let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+    if D3D11CreateDevice(
+        None,
+        D3D_DRIVER_TYPE_HARDWARE,
+        Default::default(),
+        flags,
+        Some(&levels),
+        D3D11_SDK_VERSION,
+        Some(&mut dev),
+        None,
+        Some(&mut ctx),
+    )
+    .is_err()
+    {
+        // Fallback universal (WARP) para PCs sin soporte D3D11 de video o VMs
+        D3D11CreateDevice(
+            None,
+            D3D_DRIVER_TYPE_WARP,
+            Default::default(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            Some(&levels),
+            D3D11_SDK_VERSION,
+            Some(&mut dev),
+            None,
+            Some(&mut ctx),
+        )
+        .ok()?;
+    }
+    let (device, ctx) = (dev?, ctx?);
+    if let Ok(mt) = device.cast::<ID3D11Multithread>() {
+        let _ = mt.SetMultithreadProtected(true);
+    }
+    if let Ok(dxgi) = device.cast::<IDXGIDevice1>() {
+        let _ = dxgi.SetMaximumFrameLatency(1);
+    }
+    let mut token = 0u32;
+    let mut mgr: Option<IMFDXGIDeviceManager> = None;
+    MFCreateDXGIDeviceManager(&mut token, &mut mgr).ok()?;
+    let dxgi_mgr = mgr?;
+    dxgi_mgr.ResetDevice(&device, token).ok()?;
+    Some(Gpu { device, ctx, dxgi_mgr })
+}
+
+unsafe fn create_swapchain(device: &ID3D11Device, wall: isize, sw: i32, sh: i32) -> Option<IDXGISwapChain1> {
+    let dxgi_dev: IDXGIDevice = device.cast().ok()?;
+    let adapter = dxgi_dev.GetAdapter().ok()?;
+    let factory: IDXGIFactory2 = adapter.GetParent().ok()?;
+    let desc = DXGI_SWAP_CHAIN_DESC1 {
+        Width: sw.max(1) as u32,
+        Height: sh.max(1) as u32,
+        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        Stereo: false.into(),
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+        BufferCount: 2,
+        Scaling: Default::default(),
+        SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+        AlphaMode: DXGI_ALPHA_MODE_IGNORE,
+        Flags: 0,
+    };
+    factory
+        .CreateSwapChainForHwnd(device, HWND(wall as _), &desc, None, None)
+        .ok()
+}
+
+unsafe fn create_engine(gpu: &Gpu, url: &str, speed: u32, volume: u32, autoplay: bool) -> Option<IMFMediaEngine> {
+    let factory: IMFMediaEngineClassFactory =
+        CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let mut attrs = None;
+    MFCreateAttributes(&mut attrs, 4).ok()?;
+    let attrs = attrs?;
+    attrs
+        .SetUINT32(&MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32)
+        .ok()?;
+    attrs.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &gpu.dxgi_mgr).ok()?;
+    let notify: IMFMediaEngineNotify = Notify.into();
+    attrs.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify).ok()?;
+
+    let engine = factory.CreateInstance(0, &attrs).ok()?;
+    let _ = engine.SetLoop(false);
+    let _ = engine.SetAutoPlay(autoplay);
+    let _ = engine.SetPlaybackRate(speed as f64 / 100.0);
+    if autoplay {
+        let _ = engine.SetMuted(volume == 0);
+        let _ = engine.SetVolume(volume as f64 / 100.0);
+    } else {
+        let _ = engine.SetMuted(true);
+        let _ = engine.SetVolume(0.0);
+    }
+    engine.SetSource(&BSTR::from(url)).ok()?;
+    if autoplay {
+        let _ = engine.Play();
+    } else {
+        let _ = engine.Load();
+    }
+    Some(engine)
+}
+
+unsafe fn calc_rects(engine: &IMFMediaEngine, sw: i32, sh: i32, fit: u8) -> (MFVideoNormalizedRect, RECT) {
+    let (mut vw, mut vh) = (0u32, 0u32);
+    let _ = engine.GetNativeVideoSize(Some(&mut vw), Some(&mut vh));
+    let mut src = MFVideoNormalizedRect { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 };
+    let mut dst = RECT { left: 0, top: 0, right: sw, bottom: sh };
+    if vw > 0 && vh > 0 && sw > 0 && sh > 0 {
+        let va = vw as f32 / vh as f32;
+        let sa = sw as f32 / sh as f32;
+        match fit {
+            0 => {
+                if va > sa {
+                    let keep = sa / va;
+                    let pad = (1.0 - keep) * 0.5;
+                    src.left = pad;
+                    src.right = 1.0 - pad;
+                } else if sa > va {
+                    let keep = va / sa;
+                    let pad = (1.0 - keep) * 0.5;
+                    src.top = pad;
+                    src.bottom = 1.0 - pad;
+                }
+            }
+            1 => {
+                if va > sa {
+                    let h = (sw as f32 / va) as i32;
+                    dst.top = (sh - h) / 2;
+                    dst.bottom = dst.top + h;
+                } else {
+                    let w = (sh as f32 * va) as i32;
+                    dst.left = (sw - w) / 2;
+                    dst.right = dst.left + w;
+                }
+            }
+            _ => {}
+        }
+    }
+    (src, dst)
+}
+
+fn shutdown_engine(e: &mut Option<IMFMediaEngine>) {
+    if let Some(eng) = e.take() {
+        unsafe {
+            let _ = eng.Pause();
+            let _ = eng.Shutdown();
+        }
+    }
+}
+
+struct RenderState {
+    gpu: Gpu,
+    sc: Option<IDXGISwapChain1>,
+    blender: Option<Blender>,
+    active: Option<IMFMediaEngine>,
+    standby: Option<IMFMediaEngine>,
+    sw: i32,
+    sh: i32,
+    fit: u8,
+    speed: u32,
+    volume: u32,
+    paused: bool,
+    blending: bool,
+    blend_start: Instant,
+    last_pts: i64,
+}
+
+impl RenderState {
+    unsafe fn handle(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Play { wall, path, sw, sh, fit, speed, volume } => {
+                shutdown_engine(&mut self.active);
+                shutdown_engine(&mut self.standby);
+                self.sw = sw;
+                self.sh = sh;
+                self.fit = fit;
+                self.speed = speed;
+                self.volume = volume;
+                self.paused = false;
+                self.blending = false;
+                self.last_pts = -1;
+                if self.sc.is_none() {
+                    self.sc = create_swapchain(&self.gpu.device, wall, sw, sh);
+                }
+                if self.blender.is_none() {
+                    self.blender = create_blender(&self.gpu.device, sw, sh);
+                }
+                let url = format!("file:///{}", path.to_string_lossy().replace('\\', "/"));
+                self.active = create_engine(&self.gpu, &url, speed, volume, true);
+                self.standby = create_engine(&self.gpu, &url, speed, volume, false);
+            }
+            Cmd::Pause(p) => {
+                self.paused = p;
+                // Si aún no se pintó el primer fotograma, dejar que decodifique 1 frame antes de pausar
+                if p && self.last_pts == -1 {
+                    return;
+                }
+                if let Some(eng) = &self.active {
+                    if p { let _ = eng.Pause(); } else { let _ = eng.Play(); }
+                }
+                if self.blending {
+                    if let Some(eng) = &self.standby {
+                        if p { let _ = eng.Pause(); } else { let _ = eng.Play(); }
+                    }
+                }
+            }
+            Cmd::Apply { fit, speed, volume } => {
+                self.fit = fit;
+                self.speed = speed;
+                self.volume = volume;
+                if let Some(eng) = &self.active {
+                    let _ = eng.SetPlaybackRate(speed as f64 / 100.0);
+                    let _ = eng.SetMuted(volume == 0);
+                    let _ = eng.SetVolume(volume as f64 / 100.0);
+                }
+                if let Some(eng) = &self.standby {
+                    let _ = eng.SetPlaybackRate(speed as f64 / 100.0);
+                }
+            }
+            Cmd::Stop => {
+                shutdown_engine(&mut self.active);
+                shutdown_engine(&mut self.standby);
+                self.sc = None;
+                self.blender = None;
+                self.paused = true;
+                self.blending = false;
+            }
+        }
+    }
+}
+
+fn render_thread(rx: mpsc::Receiver<Cmd>) {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
+        windows_sys::Win32::System::Threading::SetThreadPriority(
+            windows_sys::Win32::System::Threading::GetCurrentThread(),
+            1, // THREAD_PRIORITY_ABOVE_NORMAL
+        );
+
+        let Some(gpu) = create_gpu() else { return };
+        let mut s = RenderState {
+            gpu,
+            sc: None,
+            blender: None,
+            active: None,
+            standby: None,
+            sw: 1920,
+            sh: 1080,
+            fit: 0,
+            speed: 100,
+            volume: 0,
+            paused: false,
+            blending: false,
+            blend_start: Instant::now(),
+            last_pts: -1,
+        };
+        const FADE_SECS: f32 = 0.42;
+
+        loop {
+            while let Ok(cmd) = rx.try_recv() {
+                s.handle(cmd);
+            }
+
+            if (s.paused && s.last_pts != -1) || s.active.is_none() || s.sc.is_none() {
+                // Bloqueo total sin despertar el CPU (0.00% CPU en pausa)
+                match rx.recv() {
+                    Ok(cmd) => s.handle(cmd),
+                    Err(_) => break,
+                }
+                continue;
+            }
+
+            if let (Some(act), Some(stb)) = (&s.active, &s.standby) {
+                if !s.blending {
+                    let dur = act.GetDuration();
+                    let cur = act.GetCurrentTime();
+                    if dur > 1.0 && (cur >= dur - (FADE_SECS as f64 + 0.05) || act.IsEnded().as_bool()) {
+                        let _ = stb.SetMuted(s.volume == 0);
+                        let _ = stb.SetVolume(s.volume as f64 / 100.0);
+                        let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
+                        let _ = stb.Play();
+                        s.blending = true;
+                        s.blend_start = Instant::now();
+                    }
+                }
+            }
+
+            if s.blending {
+                let elapsed = s.blend_start.elapsed().as_secs_f32();
+                let alpha = (elapsed / FADE_SECS).clamp(0.0, 1.0);
+                if let (Some(act), Some(stb), Some(swap), Some(b)) = (&s.active, &s.standby, &s.sc, &s.blender) {
+                    let _ = act.OnVideoStreamTick();
+                    let _ = stb.OnVideoStreamTick();
+                    let (src_a, dst_a) = calc_rects(act, s.sw, s.sh, s.fit);
+                    let (src_b, dst_b) = calc_rects(stb, s.sw, s.sh, s.fit);
+                    let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
+                    let _ = act.TransferVideoFrame(&b.tex_a, Some(&src_a), &dst_a, Some(&bg));
+                    let _ = stb.TransferVideoFrame(&b.tex_b, Some(&src_b), &dst_b, Some(&bg));
+                    if let Ok(back) = swap.GetBuffer::<ID3D11Texture2D>(0) {
+                        draw_blend(&s.gpu, b, &back, s.sw, s.sh, alpha);
+                        let _ = swap.Present(1, DXGI_PRESENT(0));
+                    }
+                }
+                if alpha >= 1.0 {
+                    if let Some(act) = &s.active {
+                        let _ = act.SetMuted(true);
+                        let _ = act.Pause();
+                        let _ = act.SetCurrentTime(0.0);
+                    }
+                    std::mem::swap(&mut s.active, &mut s.standby);
+                    s.blending = false;
+                    s.last_pts = -1;
+                }
+            } else if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
+                let pts = eng.OnVideoStreamTick().unwrap_or(-1);
+                if pts >= 0 && pts != s.last_pts {
+                    s.last_pts = pts;
+                    if let Ok(back) = swap.GetBuffer::<ID3D11Texture2D>(0) {
+                        let (src, dst) = calc_rects(eng, s.sw, s.sh, s.fit);
+                        let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
+                        let _ = eng.TransferVideoFrame(&back, Some(&src), &dst, Some(&bg));
+                        let _ = swap.Present(1, DXGI_PRESENT(0));
+                        if s.paused {
+                            let _ = eng.Pause();
+                        }
+                    }
+                } else {
+                    // Espera eficiente (~125 Hz máx) para permitir C-states de ahorro del CPU
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+            }
+        }
+    }
+}
