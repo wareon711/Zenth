@@ -1,0 +1,1141 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Zenth</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--ink:#1d1d1f;--sub:#6e6e73;--blue:#007aff;--accent:#007aff;--accent-hi:#2693ff;--glass:linear-gradient(155deg,rgba(255,255,255,.72),rgba(255,255,255,.46));--edge:rgba(255,255,255,.88);--line:rgba(29,29,31,.08);--r:24px;--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:-apple-system,"SF Pro Display","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;color:var(--ink);overflow:hidden;
+background:radial-gradient(960px 640px at 6% -6%,#d6e8ff 0,transparent 58%),radial-gradient(820px 620px at 98% 6%,#ffe0f0 0,transparent 54%),radial-gradient(880px 680px at 56% 108%,#d6f7ea 0,transparent 56%),radial-gradient(600px 500px at 84% 92%,#fff0d6 0,transparent 52%),#f2f5fb;-webkit-font-smoothing:antialiased}
+.glass{background:var(--glass);backdrop-filter:blur(36px) saturate(210%);-webkit-backdrop-filter:blur(36px) saturate(210%);border:1px solid var(--edge);box-shadow:0 1.5px 0 rgba(255,255,255,.96) inset,0 -1px 0 rgba(255,255,255,.45) inset,0 18px 44px rgba(32,52,102,.09),0 2px 6px rgba(0,0,0,.035);border-radius:var(--r)}
+.app{display:grid;grid-template-columns:236px 1fr;gap:16px;height:100%;padding:16px}
+aside{display:flex;flex-direction:column;padding:22px 14px}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 10px 24px;font-size:21px;font-weight:700;letter-spacing:-.025em}
+.logo{width:32px;height:32px;border-radius:10px;background:linear-gradient(145deg,#121626,#1f2a48);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 6px 16px rgba(10,132,255,.35);flex:none}
+nav button{all:unset;box-sizing:border-box;display:flex;gap:11px;align-items:center;width:100%;padding:11px 14px;margin-bottom:5px;border-radius:15px;font-size:14.5px;font-weight:500;cursor:pointer;color:var(--ink);transition:background .2s var(--ease),box-shadow .2s var(--ease),transform .15s var(--ease)}
+nav button:hover{background:rgba(255,255,255,.52)}
+nav button:active{transform:scale(.98)}
+nav button.on{background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,255,255,.82));box-shadow:0 1px 0 #fff inset,0 4px 14px rgba(24,42,84,.08),0 1px 2px rgba(0,0,0,.04);font-weight:650}
+nav button:focus-visible,.seg button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+nav i{font-style:normal;width:20px;text-align:center;color:var(--blue);font-size:15px}
+.pill{margin-top:auto;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.82);box-shadow:0 1px 0 #fff inset,0 4px 14px rgba(24,42,84,.05);font-size:12.5px;line-height:1.35;color:var(--sub)}
+.dot{width:9px;height:9px;border-radius:50%;background:#34c759;box-shadow:0 0 0 4px rgba(52,199,89,.22);flex:none}
+.dot.paused{background:#ff9f0a;box-shadow:0 0 0 4px rgba(255,159,10,.22)}.dot.off{background:#aeaeb2;box-shadow:0 0 0 4px rgba(174,174,178,.24)}
+main{overflow:auto;padding:26px 28px;scrollbar-width:thin}
+h1{font-size:29px;font-weight:700;letter-spacing:-.03em}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap}
+.top .sp{flex:1}
+input[type=search]{width:225px;padding:9px 15px;border-radius:999px;border:1px solid rgba(255,255,255,.86);background:rgba(255,255,255,.68);backdrop-filter:blur(16px);box-shadow:0 1px 0 #fff inset,0 2px 8px rgba(24,42,84,.05);font:inherit;font-size:13.5px;outline:none;transition:box-shadow .2s,background .2s}
+input[type=search]:focus{background:rgba(255,255,255,.92);box-shadow:0 0 0 3px rgba(0,122,255,.18),0 2px 10px rgba(0,122,255,.08)}
+.btn{all:unset;box-sizing:border-box;padding:9px 17px;border-radius:999px;background:linear-gradient(180deg,var(--accent-hi),var(--accent));color:#fff;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 6px 18px rgba(0,122,255,.22);transition:transform .16s var(--ease),filter .16s,box-shadow .16s}
+.btn:hover{filter:brightness(1.05);box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 8px 22px rgba(0,122,255,.38)}
+.btn:active{transform:scale(.97)}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.hero{display:flex;gap:22px;padding:16px;margin-bottom:24px;align-items:center}
+.hero .m{width:300px;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#dfe5f1;flex:none;box-shadow:0 10px 28px rgba(18,32,68,.16)}
+.hero .m>*{width:100%;height:100%;object-fit:cover;display:block}
+.hero h2{font-size:21px;font-weight:680;letter-spacing:-.02em;margin-bottom:6px;word-break:break-word}
+.hero p{color:var(--sub);font-size:13.5px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:16px}
+.card{position:relative;padding:9px;border-radius:20px;cursor:pointer;transition:transform .22s var(--ease),box-shadow .22s var(--ease)}
+.card:hover{transform:translateY(-4px);box-shadow:0 1.5px 0 #fff inset,0 20px 44px rgba(24,42,84,.14)}
+.card.on{outline:2.5px solid var(--blue);outline-offset:1px}
+.card .m{aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#dfe5f1}
+.card .m>*{width:100%;height:100%;object-fit:cover;display:block}
+.card .n{padding:9px 6px 3px;font-size:13.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .x{all:unset;position:absolute;top:15px;right:15px;width:27px;height:27px;border-radius:50%;background:rgba(255,255,255,.86);backdrop-filter:blur(12px);box-shadow:0 2px 8px rgba(0,0,0,.14);text-align:center;line-height:27px;cursor:pointer;opacity:0;transition:opacity .15s,transform .15s;color:#ff3b30;font-size:14px}
+.card:hover .x,.card .x:focus-visible{opacity:1}
+.empty{padding:52px;text-align:center;color:var(--sub);line-height:1.6}
+.sec{padding:6px 22px;margin-bottom:18px}
+.row{display:flex;align-items:center;gap:20px;padding:15px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.row .t{flex:1}.row .t b{font-weight:620;font-size:14.5px}.row .t small{display:block;color:var(--sub);font-size:12.5px;margin-top:2px}
+.seg{display:flex;padding:3px;border-radius:999px;background:rgba(120,120,136,.12);box-shadow:0 1px 2px rgba(0,0,0,.05) inset;flex-wrap:wrap}
+.seg button{all:unset;box-sizing:border-box;padding:6px 13px;border-radius:999px;font-size:12.5px;font-weight:500;cursor:pointer;color:var(--ink);transition:background .18s var(--ease),box-shadow .18s}
+.seg button.on{background:linear-gradient(180deg,#fff,rgba(255,255,255,.88));box-shadow:0 1px 0 #fff inset,0 2px 8px rgba(24,42,84,.12);font-weight:650}
+.sl{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--sub);min-width:210px}
+.sl input{flex:1;accent-color:var(--blue)}.sl span{width:46px;text-align:right;font-variant-numeric:tabular-nums}
+.sw{position:relative;width:51px;height:31px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.sw i{position:absolute;inset:0;border-radius:31px;background:rgba(120,120,128,.26);box-shadow:0 1px 2px rgba(0,0,0,.08) inset;transition:background .22s var(--ease)}
+.sw i:after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:linear-gradient(180deg,#fff,#f5f7fb);box-shadow:0 2px 6px rgba(0,0,0,.22);transition:transform .22s var(--ease)}
+.sw input:checked+i{background:#34c759}.sw input:checked+i:after{transform:translateX(20px)}
+.sw input:focus-visible+i{outline:2px solid var(--blue);outline-offset:2px}
+.drop{position:fixed;inset:16px;z-index:9;border-radius:28px;border:2.5px dashed var(--blue);background:rgba(255,255,255,.78);backdrop-filter:blur(26px);display:none;align-items:center;justify-content:center;font-size:25px;font-weight:650;color:var(--blue)}
+.drop.show{display:flex}
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,30px);padding:11px 20px;border-radius:999px;background:rgba(29,29,31,.82);backdrop-filter:blur(18px);color:#fff;font-size:13.5px;font-weight:500;box-shadow:0 10px 28px rgba(0,0,0,.2);opacity:0;transition:.25s var(--ease);pointer-events:none;z-index:30}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.pg{display:none}.pg.on{display:block}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.pills button{all:unset;box-sizing:border-box;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.62);border:1px solid var(--edge);box-shadow:0 1px 0 #fff inset,0 2px 6px rgba(24,42,84,.05);font-size:12.5px;font-weight:500;cursor:pointer;transition:background .16s,transform .14s}
+.pills button:hover{background:rgba(255,255,255,.92)}
+.pills button.on{background:linear-gradient(180deg,var(--accent-hi),var(--accent));color:#fff;border-color:transparent;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 4px 12px rgba(0,122,255,.24);font-weight:600}
+.wbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:13px;color:var(--sub)}
+.sel{padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.86);background:rgba(255,255,255,.68);backdrop-filter:blur(14px);box-shadow:0 1px 0 #fff inset,0 2px 8px rgba(24,42,84,.05);font:inherit;font-size:13px;outline:none;cursor:pointer}
+.btn.sec-btn{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.68));color:var(--ink);box-shadow:0 1px 0 #fff inset,0 4px 12px rgba(24,42,84,.08);border:1px solid var(--edge)}
+.btn:disabled{opacity:.55;cursor:wait}
+.card .badges{position:absolute;top:15px;left:15px;display:flex;gap:5px;pointer-events:none}
+.card .badge{padding:3px 8px;border-radius:999px;background:rgba(24,26,32,.62);backdrop-filter:blur(10px);color:#fff;font-size:10.5px;font-weight:600}
+.card .sub{padding:0 6px 4px;font-size:12px;color:var(--sub);display:flex;justify-content:space-between}
+.more-wrap{display:flex;justify-content:center;padding:22px 0 8px}
+.modal-bg{position:fixed;inset:0;z-index:20;background:rgba(220,228,244,.48);backdrop-filter:blur(18px);display:none;align-items:center;justify-content:center;padding:24px}
+.modal-bg.show{display:flex}
+.modal{width:min(760px,100%);padding:22px;border-radius:26px;position:relative;max-height:90vh;overflow:auto}
+.modal .close{all:unset;position:absolute;top:14px;right:14px;z-index:10;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.94);color:#1d1d1f;border:1px solid rgba(0,0,0,.1);box-shadow:0 4px 14px rgba(0,0,0,.22);text-align:center;line-height:34px;cursor:pointer;font-size:16px;font-weight:700;transition:transform .14s,background .14s}
+.modal .close:hover{transform:scale(1.08);background:#fff}
+.modal .m{width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#1c1c1e;margin-bottom:16px;position:relative;box-shadow:0 12px 32px rgba(0,0,0,.18)}
+.modal .m>*{width:100%;height:100%;object-fit:contain;display:block}
+.modal h2{font-size:21px;letter-spacing:-.02em;margin-bottom:6px;padding-right:36px}
+.modal .meta{color:var(--sub);font-size:13px;margin-bottom:16px;line-height:1.5}
+.modal .acts{display:flex;gap:10px;flex-wrap:wrap}
+.wprev{position:relative;width:100%;aspect-ratio:16/9;max-height:300px;border-radius:20px;overflow:hidden;margin-bottom:16px;background:linear-gradient(135deg,#1d2b64,#f8cdda);box-shadow:0 14px 36px rgba(20,34,74,.16);border:1.5px solid var(--edge)}
+.wprev .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.wprev .wgrp{position:absolute;display:flex;flex-direction:column;gap:6px;max-width:84%}
+.wprev .wbox{padding:7px 12px;border-radius:12px;transition:all .15s;cursor:pointer}
+.wprev .wbox.sel{outline:1.5px dashed rgba(10,132,255,.9);outline-offset:2px}
+.wprev .wt{line-height:1.02;letter-spacing:-.02em}
+.wprev .wd{font-size:11px;margin-top:2px;opacity:.86}
+.wprev .ws{font-size:10px;font-weight:600;opacity:.94}
+.wprev .wbars{display:flex;gap:6px;margin-top:4px}
+.wprev .wbar-i{flex:1;height:4px;border-radius:4px;background:rgba(0,0,0,.35);overflow:hidden}
+.wprev .wbar-i i{display:block;height:100%;width:45%;background:#0a84ff;border-radius:4px}
+.wprev .wmed{display:flex;gap:10px;align-items:center;text-align:left}
+.wprev .wmed-art{width:46px;height:46px;border-radius:9px;background:linear-gradient(135deg,#0a84ff,#af52de);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.wprev .wmed-info{min-width:130px;flex:1}
+.wprev .wmed-times{display:flex;justify-content:space-between;font-size:8.5px;opacity:.75;margin-top:2px}
+.wprev .wmed-ctrl{display:flex;justify-content:center;gap:8px;margin-top:4px;font-size:10px}
+.wprev .wmed-ctrl span{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.16)}
+.wprev .wmed-ctrl span.p{background:#0a84ff;color:#fff}
+.wprev .tb{position:absolute;left:0;right:0;bottom:0;height:28px;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .15s}
+.wprev .tb span{width:14px;height:14px;border-radius:4px;background:rgba(255,255,255,.78)}
+.wpills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.wpills button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.65);border:1px solid var(--edge);box-shadow:0 1px 0 #fff inset,0 2px 6px rgba(24,42,84,.05);font-size:12.5px;font-weight:550;cursor:pointer;color:var(--ink);transition:background .16s,transform .14s}
+.wpills button:hover{background:rgba(255,255,255,.92)}
+.wpills button.on{background:linear-gradient(180deg,var(--accent-hi),var(--accent));color:#fff;border-color:transparent;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 4px 12px rgba(0,122,255,.24);font-weight:620}
+.wpills button .wdot{width:7px;height:7px;border-radius:50%;background:rgba(120,120,128,.35)}
+.wpills button .wdot.active{background:#34c759;box-shadow:0 0 0 2px rgba(52,199,89,.28)}
+.wpills button.on .wdot.active{background:#7dff9b;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+body.dark .wpills button{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);box-shadow:none}
+body.dark .wpills button:hover{background:rgba(255,255,255,.15)}
+body.dark .wpills button.on{background:linear-gradient(180deg,var(--accent-hi),var(--accent));color:#fff;border-color:transparent}
+.swatches{display:flex;gap:7px;align-items:center}
+.swatches button{all:unset;width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid rgba(255,255,255,.9);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.theme-bar{display:flex;padding:3px;border-radius:999px;background:rgba(120,120,136,.14);margin-bottom:10px}
+.theme-bar button{all:unset;flex:1;text-align:center;padding:6px 8px;border-radius:999px;font-size:12.5px;font-weight:500;cursor:pointer;color:var(--ink);transition:background .18s}
+.theme-bar button.on{background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.12);font-weight:650}
+body.dark{--ink:#f5f5f7;--sub:#98989f;--blue:#0a84ff;--glass:linear-gradient(155deg,rgba(44,46,54,.74),rgba(24,25,30,.64));--edge:rgba(255,255,255,.14);--line:rgba(255,255,255,.09);
+background:radial-gradient(960px 640px at 8% -4%,#1b2842 0,transparent 58%),radial-gradient(820px 620px at 96% 8%,#2c1b30 0,transparent 54%),radial-gradient(880px 680px at 56% 108%,#162b26 0,transparent 56%),#0e0f13}
+body.dark .glass{box-shadow:0 1px 0 rgba(255,255,255,.16) inset,0 -1px 0 rgba(255,255,255,.05) inset,0 20px 48px rgba(0,0,0,.48)}
+body.dark nav button:hover{background:rgba(255,255,255,.08)}
+body.dark nav button.on{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.09));box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 4px 14px rgba(0,0,0,.35)}
+body.dark .pill{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12);box-shadow:none}
+body.dark input[type=search],body.dark .sel{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:var(--ink);box-shadow:none}
+body.dark .sel option{background:#1c1d22;color:#f5f5f7}
+body.dark .seg,body.dark .theme-bar{background:rgba(255,255,255,.08)}
+body.dark .seg button.on,body.dark .theme-bar button.on{background:rgba(255,255,255,.18);color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.16) inset,0 2px 8px rgba(0,0,0,.35)}
+body.dark .pills button{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);box-shadow:none}
+body.dark .pills button:hover{background:rgba(255,255,255,.15)}
+body.dark .pills button.on{background:linear-gradient(180deg,var(--accent-hi),var(--accent));color:#fff;border-color:transparent}
+body.dark .btn.sec-btn{background:rgba(255,255,255,.11);color:#f5f5f7;border-color:rgba(255,255,255,.15);box-shadow:none}
+body.dark .modal-bg{background:rgba(6,8,14,.62)}
+body.dark .modal .close{background:rgba(32,34,42,.92);color:#fff;border-color:rgba(255,255,255,.24);box-shadow:0 4px 16px rgba(0,0,0,.45)}
+body.dark .modal .close:hover{background:rgba(56,58,70,.98)}
+body.dark .card .x{background:rgba(36,38,44,.88);color:#ff453a}
+body.dark .drop{background:rgba(20,22,28,.82)}
+.skin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;padding:12px 0 16px}
+.skin-card{all:unset;box-sizing:border-box;min-width:0;padding:9px;border-radius:19px;background:var(--glass);border:1px solid var(--edge);box-shadow:0 1px 0 rgba(255,255,255,.58) inset,0 8px 20px rgba(25,35,60,.08);cursor:pointer;transition:transform .18s var(--ease),box-shadow .18s}
+.skin-card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(25,35,60,.16)}
+.skin-card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.skin-card.on{outline:2px solid var(--accent);box-shadow:0 0 0 4px rgba(0,122,255,.16)}
+.skin-shot{display:block;height:94px;border-radius:13px;overflow:hidden;padding:9px;position:relative;background:var(--shot);border:1px solid rgba(255,255,255,.25)}
+.skin-window{display:block;height:57px;width:78%;margin:0 auto;border-radius:8px;background:var(--shot-window);border:1px solid rgba(255,255,255,.36);box-shadow:0 5px 12px rgba(0,0,0,.14)}
+.skin-top{height:12px;border-radius:7px 7px 0 0;background:rgba(255,255,255,.28);display:flex;align-items:center;gap:3px;padding:0 5px}
+.skin-top i{width:4px;height:4px;border-radius:50%;background:var(--shot-accent)}
+.skin-lines{padding:9px 8px;display:grid;gap:4px}.skin-lines i{height:3px;width:70%;border-radius:4px;background:var(--shot-ink);opacity:.28}.skin-lines i:last-child{width:45%}
+.skin-dock{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:4px 7px;border-radius:9px;background:rgba(255,255,255,.38);backdrop-filter:blur(10px)}
+.skin-dock i{width:10px;height:10px;border-radius:3px;background:var(--shot-accent);box-shadow:0 1px 2px rgba(0,0,0,.16)}
+.skin-caption{display:flex;align-items:center;gap:8px;padding:9px 3px 1px}.skin-caption b{font-size:13px}.skin-caption small{display:block;color:var(--sub);font-size:11px;margin-top:2px}
+.skin-dot{width:12px;height:12px;border-radius:50%;background:var(--shot-accent);margin-left:auto;box-shadow:0 0 0 2px rgba(255,255,255,.7),0 0 0 3px var(--edge)}
+.skin-card[data-skin="breeze"] .skin-dot{background:#1677c8}.skin-card[data-skin="nord"] .skin-dot{background:#3d8997}.skin-card[data-skin="catppuccin"] .skin-dot{background:#8966d7}.skin-card[data-skin="gruvbox"] .skin-dot{background:#996515}.skin-card[data-skin="mint"] .skin-dot{background:#087a5a}
+.skin-row-title{padding:13px 0 0}.skin-row-title b{font-size:15px}.skin-row-title small{display:block;color:var(--sub);font-size:12.5px;margin-top:3px}
+body.dark .skin-card{box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 9px 20px rgba(0,0,0,.2)}
+@media(max-width:860px){.app{grid-template-columns:1fr}aside{display:none}.hero{flex-direction:column;align-items:flex-start}.hero .m{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="app">
+<aside class="glass">
+ <div class="brand"><div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="zg" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#38d8ff"/><stop offset="1" stop-color="#a878ff"/></linearGradient></defs><path d="M5 6H19L5 18H19" stroke="url(#zg)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><span>Zenth</span><small id="ver-tag" style="font-size:11px;font-weight:600;color:var(--sub);margin-left:auto">v1.3.0</small></div>
+ <nav>
+  <button class="on" data-p="lib"><i>▦</i>Biblioteca</button>
+  <button data-p="ws"><i>◈</i>Workshop</button>
+  <button data-p="wg"><i>◫</i>Widgets</button>
+  <button data-p="rice"><i>◈</i>Barra Linux</button>
+  <button data-p="tb"><i>▬</i>Barra de tareas</button>
+  <button data-p="win"><i>◈</i>Windows</button>
+  <button data-p="org"><i>▤</i>Organizar</button>
+  <button data-p="util"><i>⚡</i>Utilidades</button>
+  <button data-p="set"><i>⚙︎</i>Ajustes</button>
+ </nav>
+ <div style="margin-top:auto">
+  <div class="theme-bar" id="themebar"><button data-th="0">◐ Auto</button><button data-th="1">☀ Claro</button><button data-th="2">☾ Oscuro</button></div>
+  <div class="pill" style="margin-top:0"><div class="dot" id="dot"></div><div id="stat">Cargando…</div></div>
+ </div>
+</aside>
+<main class="glass">
+ <section class="pg on" id="lib">
+  <div class="top"><h1>Biblioteca</h1><div class="sp"></div>
+   <input type="search" id="q" placeholder="Buscar fondos" aria-label="Buscar fondos">
+   <button class="btn" id="add">Añadir fondos</button>
+   <input type="file" id="file" multiple hidden accept="video/*,image/*">
+  </div>
+  <div class="glass hero" id="hero" hidden><div class="m" id="hm"></div><div><h2 id="hn"></h2><p id="hp"></p></div></div>
+  <div class="grid" id="grid"></div>
+ </section>
+ <section class="pg" id="ws">
+  <div class="top"><h1>Workshop</h1><div class="sp"></div>
+   <input type="search" id="wq" placeholder="Buscar en Workshop" aria-label="Buscar en Workshop">
+   <select class="sel" id="wsort" aria-label="Ordenar">
+    <option value="pop">Más populares</option>
+    <option value="trend">Tendencias</option>
+    <option value="new">Más recientes</option>
+   </select>
+   <button class="btn sec-btn" id="wref">Actualizar</button>
+  </div>
+  <div class="pills" id="wcats"></div>
+  <div class="wbar"><span id="winfo">Explora y descarga fondos animados para tu escritorio</span></div>
+  <div class="grid" id="wgrid"></div>
+  <div class="more-wrap"><button class="btn sec-btn" id="wmore" hidden>Mostrar más</button></div>
+ </section>
+ <section class="pg" id="wg">
+  <div class="top"><h1>Widgets de escritorio</h1></div>
+  <div class="wprev" id="wprev">
+   <div class="bg" id="wprev-bg"></div>
+   <div id="wprev-layer"></div>
+  </div>
+  <div class="wpills" id="wpills"></div>
+  <div class="glass sec" id="weditor">
+   <div class="row"><div class="t"><b id="we-title">Reloj y fecha</b><small id="we-desc">Hora y fecha actual sobre el escritorio</small></div>
+    <label class="sw"><input type="checkbox" data-wf="on"><i></i></label></div>
+   <div class="row wclock-only"><div class="t"><b>Formato 24 horas</b><small>Desactívalo para mostrar AM / PM</small></div>
+    <label class="sw"><input type="checkbox" data-k="w_24h"><i></i></label></div>
+   <div class="row wclock-only"><div class="t"><b>Mostrar segundos</b><small>Actualización cada segundo</small></div>
+    <label class="sw"><input type="checkbox" data-k="w_sec"><i></i></label></div>
+   <div class="row wnote-only"><div class="t"><b>Texto personalizado (Conky)</b><small>Escribe cualquier frase, estado o nota para tu escritorio</small></div>
+    <input type="search" data-k="w_note" placeholder="✦ Zenth · Escritorio Linux" style="width:270px"></div>
+   <div class="row"><div class="t"><b>Tipografía</b><small>Cambia la personalidad visual de este widget</small></div>
+    <div class="seg" data-wf="font"><button data-v="0">Moderno</button><button data-v="1">Impacto</button><button data-v="2">Elegante</button><button data-v="3">Tech</button><button data-v="4">Fino</button></div></div>
+   <div class="row"><div class="t"><b>Color del texto</b><small>Elige cualquier color o un ajuste rápido</small></div>
+    <div class="swatches">
+     <button style="background:#ffffff" onclick="setWCol('#ffffff')" title="Blanco"></button>
+     <button style="background:#141418" onclick="setWCol('#141418')" title="Negro"></button>
+     <button style="background:#38bdf8" onclick="setWCol('#38bdf8')" title="Azul"></button>
+     <button style="background:#ff85b3" onclick="setWCol('#ff85b3')" title="Rosa"></button>
+     <button style="background:#4ade80" onclick="setWCol('#4ade80')" title="Verde"></button>
+     <input type="color" data-wf="color" value="#ffffff" aria-label="Color del widget" style="width:40px;height:28px;border:0;background:none;cursor:pointer">
+    </div></div>
+   <div class="row"><div class="t"><b>Color de acento</b><small>Para barras de progreso, botón de reproducción y día actual</small></div>
+    <div class="swatches">
+     <button style="background:#0a84ff" onclick="setWAcc('#0a84ff')" title="Azul"></button>
+     <button style="background:#cba6f7" onclick="setWAcc('#cba6f7')" title="Lavanda"></button>
+     <button style="background:#ff5555" onclick="setWAcc('#ff5555')" title="Carmesí"></button>
+     <button style="background:#a6e3a1" onclick="setWAcc('#a6e3a1')" title="Menta"></button>
+     <button style="background:#f9e2af" onclick="setWAcc('#f9e2af')" title="Ámbar"></button>
+     <input type="color" data-wf="accent" value="#0a84ff" aria-label="Acento del widget" style="width:40px;height:28px;border:0;background:none;cursor:pointer">
+    </div></div>
+   <div class="row"><div class="t"><b>Opacidad del widget</b><small>Transparencia del texto y detalles</small></div>
+    <div class="sl"><input type="range" min="25" max="100" step="5" data-wf="alpha" aria-label="Opacidad del widget"><span></span></div></div>
+   <div class="row"><div class="t"><b>Estilo de tarjeta</b><small>Texto con sombra, cristal o borde neón</small></div>
+    <div class="seg" data-wf="style"><button data-v="0">Sin fondo</button><button data-v="1">Cristal oscuro</button><button data-v="2">Cristal claro</button><button data-v="3">Neón</button></div></div>
+   <div class="row"><div class="t"><b>Radio de bordes</b><small>Redondeo de la tarjeta (0 = recto, 32 = píldora)</small></div>
+    <div class="sl"><input type="range" min="0" max="32" step="2" data-wf="radius" aria-label="Radio de bordes"><span></span></div></div>
+   <div class="row"><div class="t"><b>Posición</b><small>Ubicación del widget en la pantalla</small></div>
+    <div class="seg" data-wf="pos"><button data-v="0">Centro</button><button data-v="1">Arr. Izq</button><button data-v="2">Arr. Der</button><button data-v="3">Abj. Izq</button><button data-v="4">Abj. Der</button><button data-v="5">Arriba</button><button data-v="6">Abajo</button></div></div>
+   <div class="row"><div class="t"><b>Ajuste fino X / Y</b><small>Mueve este widget píxel a píxel sobre tu pantalla</small></div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+     <div class="sl mini"><input type="range" min="-300" max="300" step="5" data-wf="ox" aria-label="Ajuste X"><span></span></div>
+     <div class="sl mini"><input type="range" min="-300" max="300" step="5" data-wf="oy" aria-label="Ajuste Y"><span></span></div>
+    </div></div>
+   <div class="row"><div class="t"><b>Tamaño</b><small>Ajusta el tamaño del widget a tu gusto</small></div>
+    <div class="sl"><input type="range" min="50" max="250" step="5" data-wf="scale" aria-label="Tamaño del widget"><span></span></div></div>
+  </div>
+ </section>
+ <section class="pg" id="rice">
+  <div class="top"><h1>Barra Superior &amp; Linux Rice</h1></div>
+  <div class="wprev" style="max-height:190px">
+   <div class="bg" id="riceprev-bg"></div>
+   <div id="topprev" style="position:absolute;left:10px;right:10px;top:10px;height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:11px;font-weight:600;transition:all .15s"></div>
+  </div>
+  <div class="wpills" id="ricepresets">
+   <button onclick="applyRice('catppuccin')">🌿 Catppuccin Mocha</button>
+   <button onclick="applyRice('tokyo')">🌃 Tokyo Night</button>
+   <button onclick="applyRice('dracula')">🧛 Dracula Neon</button>
+   <button onclick="applyRice('nord')">❄️ Nord Frost</button>
+   <button onclick="applyRice('gruvbox')">🍂 Gruvbox Retro</button>
+   <button onclick="applyRice('macos')">🍎 macOS Cristal</button>
+   <button onclick="applyRice('cyber')">⚡ Cyberpunk</button>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Activar Barra Superior estilo Linux</b><small>Barra modular tipo Waybar / HyprPanel / YASB en la parte superior</small></div>
+    <label class="sw"><input type="checkbox" data-k="top_on"><i></i></label></div>
+   <div class="row"><div class="t"><b>Estilo de la barra</b><small>Cápsula flotante, islas separadas o barra completa</small></div>
+    <div class="seg" data-k="top_style"><button data-v="0">Flotante (Waybar)</button><button data-v="1">Islas (3 cápsulas)</button><button data-v="2">Completa (macOS)</button></div></div>
+   <div class="row"><div class="t"><b>Posición de la barra</b><small>Colócala arriba (Waybar) o abajo (Polybar)</small></div>
+    <div class="seg" data-k="top_pos"><button data-v="0">Arriba</button><button data-v="1">Abajo</button></div></div>
+   <div class="row"><div class="t"><b>Tipografía de la barra</b><small>Elige fuente moderna, monospace estilo terminal o elegante</small></div>
+    <div class="seg" data-k="top_font"><button data-v="0">Moderno</button><button data-v="1">Tech Mono</button><button data-v="2">Elegante</button></div></div>
+   <div class="row"><div class="t"><b>Siempre visible encima de ventanas</b><small>Desactívalo para verla solo cuando miras el escritorio</small></div>
+    <label class="sw"><input type="checkbox" data-k="top_ontop"><i></i></label></div>
+   <div class="row"><div class="t"><b>Etiqueta / Texto en la barra</b><small>Personaliza el texto izquierdo (ej. tu usuario o distro)</small></div>
+    <input type="search" data-k="top_label" placeholder="Zenth" style="width:220px"></div>
+   <div class="row"><div class="t"><b>Color de fondo / texto / acento</b><small>Personaliza los 3 colores principales de tu tema</small></div>
+    <div class="swatches">
+     <input type="color" data-k="top_bg" value="#1e1e2e" title="Fondo" style="width:36px;height:28px;border:0;background:none;cursor:pointer">
+     <input type="color" data-k="top_fg" value="#cdd6f4" title="Texto" style="width:36px;height:28px;border:0;background:none;cursor:pointer">
+     <input type="color" data-k="top_accent" value="#89b4fa" title="Acento" style="width:36px;height:28px;border:0;background:none;cursor:pointer">
+    </div></div>
+   <div class="row"><div class="t"><b>Opacidad</b><small>Transparencia de la barra superior</small></div>
+    <div class="sl"><input type="range" min="20" max="100" step="5" data-k="top_alpha" aria-label="Opacidad barra superior"><span></span></div></div>
+   <div class="row"><div class="t"><b>Altura</b><small>Grosor de la barra en píxeles</small></div>
+    <div class="sl"><input type="range" min="24" max="52" step="2" data-k="top_height" aria-label="Altura barra superior"><span></span></div></div>
+   <div class="row"><div class="t"><b>Márgenes</b><small>Separación desde los bordes de la pantalla</small></div>
+    <div class="sl"><input type="range" min="0" max="32" step="2" data-k="top_margin" aria-label="Márgenes barra superior"><span></span></div></div>
+   <div class="row"><div class="t"><b>Radio de bordes</b><small>Redondeo de las cápsulas</small></div>
+    <div class="sl"><input type="range" min="0" max="24" step="2" data-k="top_radius" aria-label="Radio barra superior"><span></span></div></div>
+   <div class="row"><div class="t"><b>Grosor de borde / Brillo Neón</b><small>Contorno y resplandor estilo Hyprland</small></div>
+    <div style="display:flex;gap:14px;align-items:center">
+     <div class="sl mini"><input type="range" min="0" max="3" step="1" data-k="top_bw" aria-label="Grosor borde"><span></span></div>
+     <label class="sw" title="Brillo Neón"><input type="checkbox" data-k="top_glow"><i></i></label>
+    </div></div>
+   <div class="row"><div class="t"><b>Módulos activos</b><small>Elige qué información mostrar en tu barra</small></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12.5px">
+     <label><input type="checkbox" data-k="top_ws"> Workspaces ●○○</label>
+     <label><input type="checkbox" data-k="top_win"> Ventana activa</label>
+     <label><input type="checkbox" data-k="top_media"> Música</label>
+     <label><input type="checkbox" data-k="top_net"> Red ↓/↑</label>
+     <label><input type="checkbox" data-k="top_sys"> CPU/RAM</label>
+     <label><input type="checkbox" data-k="top_bat"> Batería</label>
+     <label><input type="checkbox" data-k="top_24h"> 24h</label>
+    </div></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Apariencia de Windows (Segura con respaldo)</b><small>Cambia modo oscuro, transparencia y color de acento del sistema sin dañar nada</small></div>
+    <button class="btn sec-btn" id="win-rest" onclick="restoreWin()">Restaurar original</button></div>
+   <div class="row"><div class="t"><b>Tema de Windows y Apps</b><small>Aplica tema oscuro o claro en ventanas y menús de Windows</small></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+     <button class="btn sec-btn" onclick="applyWin({system:'dark',apps:'dark',transparency:'on'})">☾ Todo Oscuro + Cristal</button>
+     <button class="btn sec-btn" onclick="applyWin({system:'light',apps:'light',transparency:'on'})">☀ Todo Claro + Cristal</button>
+    </div></div>
+   <div class="row"><div class="t"><b>Color de acento de Windows</b><small>Color de botones, selecciones y bordes activos de Windows</small></div>
+    <div class="swatches">
+     <button style="background:#89b4fa" onclick="applyWin({accent:'#89b4fa'})" title="Azul Catppuccin"></button>
+     <button style="background:#cba6f7" onclick="applyWin({accent:'#cba6f7'})" title="Lavanda"></button>
+     <button style="background:#ff79c6" onclick="applyWin({accent:'#ff79c6'})" title="Rosa Neon"></button>
+     <button style="background:#00f5d4" onclick="applyWin({accent:'#00f5d4'})" title="Cian"></button>
+     <input type="color" id="win-acc" value="#0078d7" onchange="applyWin({accent:this.value})" style="width:36px;height:28px;border:0;background:none;cursor:pointer">
+    </div></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Compartir o Respaldar tu Rice</b><small>Exporta o pega una configuración completa de Zenth para pasarla a tus amigos</small></div>
+    <div style="display:flex;gap:8px">
+     <button class="btn sec-btn" onclick="exportRice()">Copiar Rice (JSON)</button>
+     <button class="btn" onclick="importRice()">Importar Rice</button>
+    </div></div>
+  </div>
+ </section>
+ <section class="pg" id="tb">
+  <div class="top"><h1>Barra de tareas</h1></div>
+  <div class="wprev" style="max-height:200px">
+   <div class="bg" id="tbprev-bg"></div>
+   <div class="tb" id="wprev-tb" style="height:36px"><span></span><span></span><span></span><span></span><span></span></div>
+  </div>
+  <div class="wpills" id="tbpresets">
+   <button onclick="tbPreset(1,'#141824',0,10,0)">✦ Transparente puro</button>
+   <button onclick="tbPreset(3,'#141824',62,12,0)">☾ Obsidiana</button>
+   <button onclick="tbPreset(3,'#eef3ff',58,12,1)">☀ Cristal claro</button>
+   <button onclick="tbPreset(2,'#0c1e38',55,16,0)">◈ Desenfoque azul</button>
+   <button onclick="tbPreset(2,'#1b1026',60,18,1)">✧ Neón cristal</button>
+   <button onclick="tbPreset(0,'#141824',65,10,1)">↺ Normal Windows</button>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Estilo de la barra de tareas</b><small>Personalización instantánea con motor nativo</small></div>
+    <div class="seg" data-k="tb_mode"><button data-v="0">Normal</button><button data-v="1">Transparente</button><button data-v="2">Desenfoque</button><button data-v="3">Acrílico</button><button data-v="4">Sólido</button></div></div>
+   <div class="row"><div class="t"><b>Color de tinte</b><small>Se aplica en Desenfoque, Acrílico y Sólido</small></div>
+    <div class="swatches">
+     <button style="background:#141824" onclick="setTbCol('#141824')" title="Obsidiana"></button>
+     <button style="background:#eef3ff" onclick="setTbCol('#eef3ff')" title="Cristal claro"></button>
+     <button style="background:#0c1e38" onclick="setTbCol('#0c1e38')" title="Azul noche"></button>
+     <button style="background:#26122c" onclick="setTbCol('#26122c')" title="Violeta"></button>
+     <button style="background:#0d261c" onclick="setTbCol('#0d261c')" title="Esmeralda"></button>
+     <input type="color" data-k="tb_color" value="#141824" aria-label="Color de barra" style="width:40px;height:28px;border:0;background:none;cursor:pointer">
+    </div></div>
+   <div class="row"><div class="t"><b>Opacidad de la barra</b><small>Controla qué tanto se ve el fondo detrás</small></div>
+    <div class="sl"><input type="range" min="5" max="100" step="5" data-k="tb_alpha" aria-label="Opacidad de barra"><span></span></div></div>
+   <div class="row"><div class="t"><b>Intensidad de desenfoque</b><small>Radio del blur gaussiano en modo Desenfoque</small></div>
+    <div class="sl"><input type="range" min="1" max="25" step="1" data-k="tb_blur" aria-label="Intensidad de desenfoque"><span></span></div></div>
+   <div class="row"><div class="t"><b>Línea de borde superior</b><small>Muestra u oculta el borde delgado arriba de la barra</small></div>
+    <label class="sw"><input type="checkbox" data-k="tb_border"><i></i></label></div>
+   <div class="row"><div class="t"><b>Alineación de iconos (Win 11)</b><small>Coloca los iconos a la izquierda o centrados</small></div>
+    <div class="seg" data-k="tb_align"><button data-v="0">Izquierda</button><button data-v="1">Centro</button></div></div>
+   <div class="row"><div class="t"><b>Auto-ocultar barra (estilo Lucent)</b><small>La barra se esconde y aparece al acercar el cursor abajo</small></div>
+    <label class="sw"><input type="checkbox" data-k="tb_autohide"><i></i></label></div>
+   <div class="row"><div class="t"><b>Acrílico automático al maximizar</b><small>Aumenta la legibilidad cuando abres una ventana en pantalla completa</small></div>
+    <label class="sw"><input type="checkbox" data-k="tb_max_opaque"><i></i></label></div>
+   <div class="row"><div class="t"><b>Botón de Búsqueda (Windows)</b><small>Muestra u oculta el buscador en la barra de tareas</small></div>
+    <div class="seg" data-k="tb_search"><button data-v="0">Oculto</button><button data-v="1">Icono</button><button data-v="2">Cuadro</button></div></div>
+   <div class="row"><div class="t"><b>Botón Vista de tareas</b><small>Mostrar u ocultar el botón de escritorios virtuales</small></div>
+    <label class="sw"><input type="checkbox" data-k="tb_taskview"><i></i></label></div>
+   <div class="row"><div class="t"><b>Botón Widgets de Windows</b><small>Oculta el panel de noticias/clima de Windows 11</small></div>
+    <label class="sw"><input type="checkbox" data-k="tb_winwg"><i></i></label></div>
+   <div class="row"><div class="t"><b>Segundos en el reloj de Windows</b><small>Muestra los segundos exactos en la esquina de la barra</small></div>
+    <label class="sw"><input type="checkbox" data-k="tb_clocksec"><i></i></label></div>
+  </div>
+ </section>
+ <section class="pg" id="win">
+  <div class="top"><h1>Personalización de Windows</h1></div>
+  <div class="glass sec">
+   <div class="skin-row-title"><b>Perfiles de escritorio</b><small>Inspirados en escritorios Linux: cada perfil combina paleta, modo visual y estilo de barra. Puedes cambiarlo cuando quieras.</small></div>
+   <div class="skin-grid" id="skin-grid">
+    <button class="skin-card" data-skin="breeze">
+     <span class="skin-shot" style="--shot:linear-gradient(135deg,#d9f0ff,#e9e1ff);--shot-window:rgba(255,255,255,.82);--shot-accent:#1677c8;--shot-ink:#19304a">
+      <span class="skin-window"><span class="skin-top"><i></i><i></i><i></i></span><span class="skin-lines"><i></i><i></i></span></span><span class="skin-dock"><i></i><i></i><i></i><i></i><i></i></span>
+     </span><span class="skin-caption"><span><b>Breeze</b><small>Claro · cielo y cristal</small></span><i class="skin-dot"></i></span>
+    </button>
+    <button class="skin-card" data-skin="nord">
+     <span class="skin-shot" style="--shot:linear-gradient(135deg,#202b3b,#334b5b);--shot-window:rgba(29,40,55,.9);--shot-accent:#54a6b0;--shot-ink:#e7edf5">
+      <span class="skin-window"><span class="skin-top"><i></i><i></i><i></i></span><span class="skin-lines"><i></i><i></i></span></span><span class="skin-dock"><i></i><i></i><i></i><i></i><i></i></span>
+     </span><span class="skin-caption"><span><b>Nord</b><small>Oscuro · azul glaciar</small></span><i class="skin-dot"></i></span>
+    </button>
+    <button class="skin-card" data-skin="catppuccin">
+     <span class="skin-shot" style="--shot:linear-gradient(135deg,#261e36,#483454);--shot-window:rgba(39,31,53,.92);--shot-accent:#9b78e8;--shot-ink:#f2eafb">
+      <span class="skin-window"><span class="skin-top"><i></i><i></i><i></i></span><span class="skin-lines"><i></i><i></i></span></span><span class="skin-dock"><i></i><i></i><i></i><i></i><i></i></span>
+     </span><span class="skin-caption"><span><b>Lavanda</b><small>Oscuro · violeta suave</small></span><i class="skin-dot"></i></span>
+    </button>
+    <button class="skin-card" data-skin="gruvbox">
+     <span class="skin-shot" style="--shot:linear-gradient(135deg,#2c2924,#514335);--shot-window:rgba(38,34,29,.92);--shot-accent:#ba7b22;--shot-ink:#f4e3bf">
+      <span class="skin-window"><span class="skin-top"><i></i><i></i><i></i></span><span class="skin-lines"><i></i><i></i></span></span><span class="skin-dock"><i></i><i></i><i></i><i></i><i></i></span>
+     </span><span class="skin-caption"><span><b>Ámbar</b><small>Oscuro · cálido y natural</small></span><i class="skin-dot"></i></span>
+    </button>
+    <button class="skin-card" data-skin="mint">
+     <span class="skin-shot" style="--shot:linear-gradient(135deg,#d7f4e5,#ddf1ff);--shot-window:rgba(255,255,255,.84);--shot-accent:#00815d;--shot-ink:#17392c">
+      <span class="skin-window"><span class="skin-top"><i></i><i></i><i></i></span><span class="skin-lines"><i></i><i></i></span></span><span class="skin-dock"><i></i><i></i><i></i><i></i><i></i></span>
+     </span><span class="skin-caption"><span><b>Menta</b><small>Claro · fresco y limpio</small></span><i class="skin-dot"></i></span>
+    </button>
+   </div>
+   <div class="row"><div class="t"><b>Tu propio color de acento</b><small>Se aplica a Zenth, la barra de Zenth y los colores de acento de Windows</small></div>
+    <div style="display:flex;align-items:center;gap:10px"><input type="color" id="win-accent" value="#1677c8" aria-label="Color de acento personalizado" style="width:44px;height:36px;border:0;background:transparent;cursor:pointer"><button class="btn sec-btn" id="win-accent-apply">Aplicar color</button></div></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Apariencia actual</b><small id="win-appearance">Consultando la configuración del usuario…</small></div>
+    <button class="btn sec-btn" id="win-refresh">Actualizar estado</button></div>
+   <div class="row"><div class="t"><b>Modo de Windows</b><small>Cambia el tono del sistema sin modificar otras cuentas</small></div>
+    <div class="seg" id="win-system"><button class="on" data-v="keep">Sin cambios</button><button data-v="light">Claro</button><button data-v="dark">Oscuro</button></div></div>
+   <div class="row"><div class="t"><b>Modo de aplicaciones</b><small>Elige por separado el tono de las aplicaciones compatibles</small></div>
+    <div class="seg" id="win-apps"><button class="on" data-v="keep">Sin cambios</button><button data-v="light">Claro</button><button data-v="dark">Oscuro</button></div></div>
+   <div class="row"><div class="t"><b>Transparencia de Windows</b><small>Activa o desactiva los efectos translúcidos del sistema</small></div>
+    <div class="seg" id="win-transparency"><button class="on" data-v="keep">Sin cambios</button><button data-v="on">Activar</button><button data-v="off">Desactivar</button></div></div>
+   <div class="row"><div class="t"><b>Aplicar cambios</b><small>Zenth guarda una copia de los valores anteriores para que puedas restaurarlos</small></div>
+    <button class="btn" id="win-apply">Aplicar apariencia</button></div>
+   <div class="row"><div class="t"><b>Restaurar configuración anterior</b><small id="win-backup-note">Solo restaura los ajustes de apariencia guardados por Zenth</small></div>
+    <button class="btn sec-btn" id="win-restore" disabled>Restaurar</button></div>
+  </div>
+  <div class="glass sec"><div class="row"><div class="t"><b>Cambios seguros por usuario</b><small>No requiere administrador ni desactiva Windows Update, Defender, servicios o protecciones. Algunas aplicaciones pueden necesitar cerrarse y volver a abrirse para reflejar el tema.</small></div></div></div>
+ </section>
+ <section class="pg" id="org">
+  <div class="top"><h1>Organizador Universal</h1><div class="sp"></div>
+   <button class="btn sec-btn" id="org-sim">Simular</button>
+   <button class="btn sec-btn" id="org-undo" hidden>Deshacer</button>
+   <button class="btn sec-btn" id="org-copy" hidden>Copiar resumen</button>
+   <button class="btn" id="org-run">Organizar ahora</button>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Carpeta a organizar</b><small>Elige una carpeta rápida o pega cualquier ruta de tu PC</small></div>
+    <div class="wpills" id="org-folders" style="margin:0">
+     <button class="on" data-f="downloads">Descargas</button>
+     <button data-f="desktop">Escritorio</button>
+     <button data-f="documents">Documentos</button>
+    </div></div>
+   <div class="row"><div class="t"><b>Ruta personalizada (opcional)</b><small>Si la dejas vacía se usa la carpeta seleccionada arriba</small></div>
+    <input type="search" id="org-custom" placeholder="Ej: C:\Users\TuNombre\Downloads" style="width:280px"></div>
+  </div>
+  <div class="glass sec" id="org-res" hidden>
+   <div class="row"><div class="t"><b id="org-sum">Listo</b><small id="org-path"></small></div></div>
+   <div id="org-stats" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 0 12px"></div>
+   <div id="org-log" style="padding:6px 0 12px;font-size:12.5px;color:var(--sub);max-height:170px;overflow:auto;line-height:1.55"></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Auto-organizar Descargas</b><small>Vigila tu carpeta de Descargas cada 30 segundos en segundo plano</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_auto"><i></i></label></div>
+   <div class="row"><div class="t"><b>Menú contextual en Windows</b><small>Añade "Organizar archivos con Zenth" al clic derecho en cualquier carpeta</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_ctx"><i></i></label></div>
+   <div class="row"><div class="t"><b>Eliminar carpetas vacías</b><small>Limpia automáticamente directorios sin archivos</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_clean_empty"><i></i></label></div>
+   <div class="row"><div class="t"><b>Mover carpetas sueltas a Carpetas/</b><small>Agrupa proyectos y carpetas sin tocar las 29 categorías maestras</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_move_dirs"><i></i></label></div>
+   <div class="row"><div class="t"><b>Proteger accesos directos (.lnk / .url)</b><small>Nunca mueve accesos directos ni descargas en curso (.crdownload, .part)</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_ignore_links"><i></i></label></div>
+   <div class="row"><div class="t"><b>Fallback universal por extensión</b><small>Cualquier formato raro del mundo se organiza en su propia carpeta automáticamente</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_fallback_ext"><i></i></label></div>
+   <div class="row"><div class="t"><b>Subcarpetas por fecha (Año-Mes)</b><small>Organiza dentro de cada categoría por fecha, ej: Imagenes/2026-12/</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_by_date"><i></i></label></div>
+   <div class="row"><div class="t"><b>Si ya existe un archivo con el mismo nombre</b><small>Elige si renombrar (archivo_1.ext) u omitir</small></div>
+    <div class="seg" data-k="org_skip_conflict"><button data-v="0">Renombrar</button><button data-v="1">Omitir</button></div></div>
+   <div class="row"><div class="t"><b>Reglas personalizadas (tienen prioridad)</b><small>Separa por punto y coma. Ej: pdf,docx => Escuela; psd,fig => Clientes</small></div>
+    <input type="search" data-k="org_custom_rules" placeholder="pdf,docx => Escuela; stl => 3D" style="width:270px"></div>
+   <div class="row"><div class="t"><b>Nombres protegidos (nunca mover)</b><small>Archivos o carpetas separados por coma que jamás se tocarán</small></div>
+    <input type="search" data-k="org_ignore_names" placeholder="MiProyecto, importante.pdf" style="width:270px"></div>
+  </div>
+  <div class="glass sec"><div class="row"><div class="t"><b>31 categorías universales + Fallback para todo el mundo</b><small>PDF, Word, Excel, PowerPoint, Imágenes (JPG/PNG/AVIF/HEIC/RAW), Audio (MP3/FLAC/OPUS), Videos, 3D/CAD/Arquitectura, Diseño (PSD/FIG/AI/CLIP/KRA), Edición Audio/Video, Medicina (DICOM/NII), Finanzas, Ciencia y Datos (IPYNB/PARQUET/MAT), Código (40+ lenguajes), Comprimidos, Instaladores, Bases de Datos, Fuentes, Diagramas, Máquinas Virtuales, Seguridad, Libros/Cómics, Subtítulos, Torrents, Correos, Texto Plano, Mapas/GIS, Configuración, Juegos/ROMs, Carpetas y Sin Extensión.</small></div></div></div>
+ </section>
+ <section class="pg" id="util">
+  <div class="top"><h1>Utilidades del sistema</h1></div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Mantener PC despierta (Modo Cafeína)</b><small>Evita que la pantalla se apague o la PC se suspenda mientras trabajas o descargas</small></div>
+    <label class="sw"><input type="checkbox" data-k="awake"><i></i></label></div>
+   <div class="row"><div class="t"><b>Modo Enfoque (Iconos del escritorio)</b><small>Oculta o vuelve a mostrar todos los iconos del escritorio en 1 clic</small></div>
+    <button class="btn sec-btn" onclick="runUtil('icons','Iconos del escritorio alternados')">Alternar iconos</button></div>
+   <div class="row"><div class="t"><b>Limpiar archivos temporales (%TEMP%)</b><small>Elimina basura temporal acumulada de Windows y apps</small></div>
+    <button class="btn" id="u-temp" onclick="cleanTemp()">Limpiar ahora</button></div>
+   <div class="row"><div class="t"><b>Vaciar Papelera de reciclaje</b><small>Libera espacio al instante sin confirmaciones molestas</small></div>
+    <button class="btn sec-btn" onclick="runUtil('recycle','Papelera vaciada')">Vaciar papelera</button></div>
+   <div class="row"><div class="t"><b>Optimizar memoria RAM</b><small>Compacta el espacio de trabajo de Zenth al mínimo</small></div>
+    <button class="btn sec-btn" onclick="runUtil('ram','Memoria optimizada')">Liberar RAM</button></div>
+   <div class="row"><div class="t"><b>Reiniciar Explorador de Windows</b><small>Refresca la barra de tareas y el escritorio si algo se trabó</small></div>
+    <button class="btn sec-btn" onclick="runUtil('explorer','Reiniciando Explorador…')">Reiniciar Explorer</button></div>
+   <div class="row"><div class="t"><b>Abrir carpetas importantes</b><small>Acceso rápido a Descargas, Escritorio y biblioteca de fondos</small></div>
+    <div style="display:flex;gap:8px">
+     <button class="btn sec-btn" onclick="openFolder('downloads')">Descargas</button>
+     <button class="btn sec-btn" onclick="openFolder('desktop')">Escritorio</button>
+     <button class="btn sec-btn" onclick="openFolder('videos')">Fondos</button>
+    </div></div>
+  </div>
+ </section>
+ <section class="pg" id="set">
+  <div class="top"><h1>Ajustes</h1></div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Ajuste a la pantalla</b><small>Se adapta a cualquier tamaño sin perder calidad</small></div>
+    <div class="seg" data-k="fit"><button data-v="0">Rellenar</button><button data-v="1">Ajustar</button><button data-v="2">Estirar</button></div></div>
+   <div class="row"><div class="t"><b>Velocidad</b><small>Más lento gasta lo mismo, más rápido un poco más</small></div>
+    <div class="sl"><input type="range" min="25" max="200" step="25" data-k="speed" aria-label="Velocidad"><span></span></div></div>
+   <div class="row"><div class="t"><b>Volumen</b><small>En 0 el audio se desactiva por completo</small></div>
+    <div class="sl"><input type="range" min="0" max="100" step="5" data-k="volume" aria-label="Volumen"><span></span></div></div>
+   <div class="row"><div class="t"><b>Atenuar</b><small>Oscurece el fondo para ver mejor los iconos</small></div>
+    <div class="sl"><input type="range" min="0" max="60" step="5" data-k="dim" aria-label="Atenuar"><span></span></div></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Cambiar fondo automáticamente</b><small>Pasa al siguiente de tu biblioteca cada cierto tiempo</small></div>
+    <div class="seg" data-k="rotate"><button data-v="0">No</button><button data-v="5">5 min</button><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">1 h</button></div></div>
+   <div class="row"><div class="t"><b>Pausar con batería</b><small>Muestra tu fondo normal y no gasta nada</small></div>
+    <label class="sw"><input type="checkbox" data-k="batt"><i></i></label></div>
+   <div class="row"><div class="t"><b>Iniciar con Windows</b><small>Se abre solo, sin ventana</small></div>
+    <label class="sw"><input type="checkbox" data-k="auto"><i></i></label></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Actualizaciones automáticas</b><small>Muestra una ventana "Actualizar / Cancelar" cuando haya una nueva versión disponible</small></div>
+    <label class="sw"><input type="checkbox" data-k="auto_update"><i></i></label></div>
+   <div class="row"><div class="t"><b id="upd-stat">Zenth v1.3.0</b><small id="upd-notes">Comprueba si hay una versión más reciente disponible</small></div>
+    <div style="display:flex;gap:8px">
+     <button class="btn sec-btn" id="upd-cancel" hidden onclick="cancelUpd()">Cancelar</button>
+     <button class="btn" id="upd-apply" hidden onclick="applyUpd()">Actualizar ahora</button>
+     <button class="btn sec-btn" id="upd-chk" onclick="checkUpd()">Buscar actualizaciones</button>
+    </div></div>
+  </div>
+  <div class="glass sec"><div class="row"><div class="t"><b>Ahorro automático</b><small>El fondo se detiene solo cuando una ventana tapa el escritorio, la pantalla se apaga o la sesión se bloquea.</small></div></div></div>
+ </section>
+</main></div>
+<div class="drop" id="drop">Suelta aquí para añadir</div>
+<div class="modal-bg" id="wmodal">
+ <div class="glass modal">
+  <button class="close" id="wclose" aria-label="Cerrar">✕</button>
+  <div class="m" id="wmm"></div>
+  <h2 id="wmt"></h2>
+  <div class="meta" id="wmeta"></div>
+  <div class="acts">
+   <button class="btn" id="wdl">Descargar</button>
+   <button class="btn sec-btn" id="wapply">Descargar y aplicar</button>
+  </div>
+ </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let list=[],S={},busy=0;
+const isVid=n=>/\.(mp4|webm|mkv|mov)$/i.test(n),url=n=>'/media/'+encodeURIComponent(n),nice=n=>n.replace(/\.[^.]+$/,'');
+const api=(p,q)=>fetch('/api/'+p+'?'+new URLSearchParams(q),{method:'POST'});
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2200)}
+function media(n,play){return isVid(n)?`<video src="${url(n)}#t=0.1" muted loop playsinline preload="metadata" ${play?'autoplay':''}></video>`:`<img src="${url(n)}" alt="">`}
+function render(){
+ const q=$('#q').value.toLowerCase(),f=list.filter(n=>n.toLowerCase().includes(q));
+ $('#grid').innerHTML=f.length?f.map(n=>`<div class="glass card ${n===S.current?'on':''}" data-n="${encodeURIComponent(n)}" tabindex="0">
+ <div class="m">${media(n)}</div><div class="n">${nice(n)}</div><button class="x" title="Eliminar" aria-label="Eliminar ${nice(n)}">✕</button></div>`).join(''):
+ `<div class="empty" style="grid-column:1/-1">${list.length?'Nada coincide con tu búsqueda.':'Aún no tienes fondos.<br>Arrastra videos o imágenes aquí, o pulsa Añadir fondos.'}</div>`;
+ const h=S.current&&list.includes(S.current);$('#hero').hidden=!h;
+ if(h){if($('#hero').dataset.n!==S.current){$('#hm').innerHTML=media(S.current,1);$('#hero').dataset.n=S.current}
+  $('#hn').textContent=nice(S.current);
+  $('#hp').textContent=S.status==='playing'?'Se está reproduciendo ahora mismo.':S.status==='off'?'El fondo animado está apagado.':'En pausa para ahorrar energía.'}
+}
+const WMETA=[
+ ['Reloj','Reloj y fecha','Hora y fecha actual sobre el escritorio'],
+ ['Saludo','Saludo personalizado','Buenos días / tardes / noches con tu usuario'],
+ ['Música / Apps','Música y apps conectadas','Se conecta con Spotify, YouTube, Edge, Chrome, Apple Music y VLC'],
+ ['CPU / RAM','Monitor CPU, RAM y Batería','Porcentajes y barras de rendimiento en tiempo real'],
+ ['Disco C:','Almacenamiento (Disco C:)','Espacio usado y barra de capacidad del disco'],
+ ['Red','Velocidad de Red (↓ / ↑)','Monitor de descarga y subida en vivo'],
+ ['Uptime','Tiempo encendido (Uptime)','Horas y minutos desde que encendiste la PC'],
+ ['Calendario','Calendario del mes','Mini calendario mensual destacando el día actual'],
+ ['Visualizador Cava','Espectro de audio estilo Cava','Barras animadas en tiempo real al ritmo de tu música'],
+ ['Nota / Conky','Nota o frase personalizada','Texto libre sobre el escritorio con tu propio estilo']
+];
+let selW=0;
+function getW(i){return (S.widgets&&S.widgets[i])||{on:false,color:'#ffffff',accent:'#0a84ff',alpha:96,style:0,pos:0,scale:100,font:0,radius:20,ox:0,oy:0}}
+function syncWEditor(){
+ const w=getW(selW),m=WMETA[selW];
+ $('#wpills').innerHTML=WMETA.map((x,i)=>`<button class="${i===selW?'on':''}" data-wi="${i}"><span class="wdot ${getW(i).on?'active':''}"></span>${x[0]}</button>`).join('');
+ $('#we-title').textContent=m[1];$('#we-desc').textContent=m[2];
+ $$('.wclock-only').forEach(r=>r.style.display=selW===0?'flex':'none');
+ $$('.wnote-only').forEach(r=>r.style.display=selW===9?'flex':'none');
+ $$('[data-wf]').forEach(e=>{
+  if(e.contains(document.activeElement)&&(e.type==='range'||e.type==='color'))return;
+  const f=e.dataset.wf,v=w[f];
+  if(e.classList.contains('seg'))e.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+v));
+  else if(e.type==='checkbox')e.checked=!!v;
+  else if(e.type==='color'){if(v)e.value=v}
+  else if(e.type==='range'){e.value=v;e.nextElementSibling.textContent=(f==='radius'||f==='ox'||f==='oy')?v+' px':v+'%'}
+ });
+}
+function sync(){
+ $('#dot').className='dot '+(S.status||'');
+ const why={battery:'por la batería',screen:'pantalla apagada',locked:'sesión bloqueada',covered:'hay una ventana encima'};
+ $('#stat').textContent=S.status==='playing'?'Reproduciendo':S.status==='off'?'Apagado · consumo 0':'En pausa · '+(why[S.reason]||'ahorrando');
+ $$('[data-k]').forEach(e=>{if(e.contains(document.activeElement)&&(e.type==='range'||e.type==='color'||e.type==='search'))return;const v=S[e.dataset.k];
+  if(e.classList.contains('seg'))e.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+v));
+  else if(e.type==='checkbox')e.checked=!!v;else if(e.type==='color'){if(v)e.value=v}else if(e.type==='search'){e.value=v||''}else if(e.type==='range'){e.value=v;const k=e.dataset.k;e.nextElementSibling.textContent=(k==='speed'||k==='tb_alpha'||k==='top_alpha')?v+'%':(k==='tb_blur'||k==='top_height'||k==='top_margin'||k==='top_radius'||k==='top_bw')?v+' px':v}});
+ if(S.version){$('#ver-tag').textContent='v'+S.version;$('#upd-stat').textContent='Zenth v'+S.version}
+ applyTheme(S.theme??0);
+ syncWEditor();
+ renderWPrev();
+}
+function renderWPrev(){
+ const bg=$('#wprev-bg'),tbg=$('#tbprev-bg'),rbg=$('#riceprev-bg'),tb=$('#wprev-tb');
+ if(S.current&&bg.dataset.n!==S.current){bg.dataset.n=S.current;const m=media(S.current,1);bg.innerHTML=m;tbg.innerHTML=m;rbg.innerHTML=m}
+ const layer=$('#wprev-layer');
+ const now=new Date(),hh=now.getHours(),mm=String(now.getMinutes()).padStart(2,'0'),ss=String(now.getSeconds()).padStart(2,'0');
+ const timeStr=S.w_24h?`${String(hh).padStart(2,'0')}:${mm}${S.w_sec?':'+ss:''}`:`${String(hh%12||12).padStart(2,'0')}:${mm}${S.w_sec?':'+ss:''} ${hh<12?'AM':'PM'}`;
+ const dateStr=now.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
+ const greetStr=hh<12?'Buenos días':hh<19?'Buenas tardes':'Buenas noches';
+ const fams=['"Segoe UI Variable Display",sans-serif','"Segoe UI Variable Display",sans-serif','Georgia,serif','Consolas,monospace','"Segoe UI Variable Display",sans-serif'];
+ const wts=[600,900,700,700,300];
+ const groups=[[],[],[],[],[],[],[]];
+ for(let i=0;i<10;i++){const w=getW(i);if(w.on)groups[w.pos||0].push([i,w])}
+ let html='';
+ const posCss=[
+  'left:50%;top:50%;transform:translate(-50%,-50%);align-items:center;text-align:center',
+  'left:14px;top:12px;align-items:flex-start;text-align:left',
+  'right:14px;top:12px;align-items:flex-end;text-align:right',
+  'left:14px;bottom:14px;align-items:flex-start;text-align:left',
+  'right:14px;bottom:14px;align-items:flex-end;text-align:right',
+  'left:50%;top:12px;transform:translateX(-50%);align-items:center;text-align:center',
+  'left:50%;bottom:14px;transform:translateX(-50%);align-items:center;text-align:center'
+ ];
+ for(let p=0;p<7;p++){
+  if(!groups[p].length)continue;
+  html+=`<div class="wgrp" style="${posCss[p]}">`;
+  for(const [i,w] of groups[p]){
+   const sc=(w.scale||100)/100,col=w.color||'#ffffff',acc=w.accent||'#0a84ff',st=w.style||0,al=(w.alpha||96)/100,rad=w.radius??20;
+   const bgc=st===1?'rgba(15,18,26,.6)':st===2?'rgba(245,247,255,.68)':st===3?'rgba(12,14,22,.74)':'transparent';
+   const bd=st===3?`1.5px solid ${col}`:st?'1px solid rgba(255,255,255,.22)':'none';
+   const bf=st?'blur(12px)':'none';
+   const sh=st===0?'0 2px 10px rgba(0,0,0,.75)':'0 1px 4px rgba(0,0,0,.3)';
+   const fam=fams[w.font||0],wt=wts[w.font||0],fs=w.font===2?'italic':'normal';
+   const tx=Math.round((w.ox||0)*0.22),ty=Math.round((w.oy||0)*0.22);
+   let inner='';
+   if(i===0)inner=`<div class="wt" style="font-size:${Math.round((S.w_sec?26:34)*sc)}px">${timeStr}</div><div class="wd" style="font-size:${Math.round(11*sc)}px">${dateStr}</div>`;
+   else if(i===1)inner=`<div class="ws" style="font-size:${Math.round(13*sc)}px">${greetStr}</div>`;
+   else if(i===2)inner=`<div class="wmed" style="transform:scale(${Math.min(1.4,sc)});transform-origin:left center"><div class="wmed-art">♪</div><div class="wmed-info"><div class="ws" style="font-size:10.5px">Canción actual</div><div style="font-size:9px;opacity:.76">Spotify · YouTube · VLC</div><div class="wbars" style="margin-top:4px"><div class="wbar-i"><i style="width:42%;background:${acc}"></i></div></div><div class="wmed-times"><span>1:24</span><span>3:45</span></div><div class="wmed-ctrl"><span>⏮</span><span class="p" style="background:${acc}">⏸</span><span>⏭</span></div></div></div>`;
+   else if(i===3)inner=`<div class="ws" style="font-size:${Math.round(10*sc)}px">CPU 18% · RAM 46% · BAT 62%</div><div class="wbars"><div class="wbar-i"><i style="background:${acc}"></i></div><div class="wbar-i"><i style="width:62%;background:${acc}"></i></div></div>`;
+   else if(i===4)inner=`<div class="ws" style="font-size:${Math.round(10*sc)}px">DISCO C: 180 / 512 GB (35%)</div><div class="wbars"><div class="wbar-i"><i style="width:35%;background:${acc}"></i></div></div>`;
+   else if(i===5)inner=`<div class="ws" style="font-size:${Math.round(10*sc)}px">RED ↓ 1.2 MB/s · ↑ 140 KB/s</div>`;
+   else if(i===6)inner=`<div class="ws" style="font-size:${Math.round(10*sc)}px">UPTIME 3h 15m</div>`;
+   else if(i===7)inner=`<div class="ws" style="font-size:${Math.round(9.5*sc)}px;letter-spacing:2px">L M X J V S D<br>1 2 3 4 <span style="background:${acc};color:#fff;padding:0 3px;border-radius:4px">5</span> 6 7</div>`;
+   else if(i===8){const hs=[35,70,95,55,80,45,90,65,40,85,60,30];inner=`<div style="display:flex;align-items:flex-end;gap:3px;height:${Math.round(24*sc)}px">${hs.map((h,idx)=>`<i style="display:block;width:${Math.max(3,Math.round(4*sc))}px;height:${h}%;border-radius:3px;background:${idx%2?col:acc}"></i>`).join('')}</div>`}
+   else inner=`<div class="ws" style="font-size:${Math.round(11*sc)}px">${eh(S.w_note||'✦ Zenth · Escritorio Linux')}</div>`;
+   html+=`<div class="wbox ${i===selW?'sel':''}" data-pick="${i}" style="color:${col};opacity:${al};background:${bgc};backdrop-filter:${bf};border:${bd};border-radius:${Math.round(rad*0.7)}px;transform:translate(${tx}px,${ty}px);text-shadow:${sh};font-family:${fam};font-weight:${wt};font-style:${fs}">${inner}</div>`;
+  }
+  html+='</div>';
+ }
+ layer.innerHTML=html;
+ const tm=S.tb_mode||0,tc=S.tb_color||'#141824',ta=(S.tb_alpha||65)/100,tbBlur=S.tb_blur||10;
+ const r=parseInt(tc.slice(1,3),16)||20,g=parseInt(tc.slice(3,5),16)||24,b=parseInt(tc.slice(5,7),16)||36;
+ tb.style.background=tm===0?'rgba(24,24,28,.88)':tm===1?'transparent':tm===4?`rgb(${r},${g},${b})`:`rgba(${r},${g},${b},${ta})`;
+ tb.style.backdropFilter=tm===2?`blur(${tbBlur}px)`:tm===3?'blur(14px)':'none';
+ tb.style.borderTop=S.tb_border?'1px solid rgba(255,255,255,.32)':'none';
+ tb.style.justifyContent=S.tb_align===0?'flex-start':'center';
+ tb.style.paddingLeft=S.tb_align===0?'14px':'0';
+ const tp=$('#topprev');
+ if(tp){
+  const on=!!S.top_on,st=S.top_style||0,mg=st===2?0:Math.round((S.top_margin??10)*0.7),rad=st===2?0:(S.top_radius??14),al=(S.top_alpha??86)/100;
+  const bgc=S.top_bg||'#1e1e2e',fgc=S.top_fg||'#cdd6f4',acc=S.top_accent||'#89b4fa';
+  const br=parseInt(bgc.slice(1,3),16)||30,bg2=parseInt(bgc.slice(3,5),16)||30,bb=parseInt(bgc.slice(5,7),16)||46;
+  const rgba=`rgba(${br},${bg2},${bb},${al})`;
+  tp.style.display=on?'flex':'none';
+  tp.style.left=mg+'px';tp.style.right=mg+'px';
+  tp.style.top=S.top_pos?'auto':mg+'px';tp.style.bottom=S.top_pos?mg+'px':'auto';
+  tp.style.height=Math.max(20,Math.round((S.top_height??34)*0.82))+'px';
+  tp.style.color=fgc;
+  tp.style.fontFamily=fams[S.top_font===1?3:S.top_font===2?2:0];
+  tp.style.boxShadow=S.top_glow?`0 0 14px ${acc}66`:'none';
+  const lbl=S.top_label?`✦ ${eh(S.top_label)}`:'✦ Zenth';
+  const ws=S.top_ws!==false?' ● ○ ○':'';
+  const bdW=S.top_bw??1;
+  if(st===1){
+   tp.style.background='transparent';tp.style.border='none';tp.style.padding='0';
+   const cap=`background:${rgba};border:${bdW}px solid ${acc}66;border-radius:${rad}px;padding:4px 10px;backdrop-filter:blur(10px)`;
+   tp.innerHTML=`<div style="${cap}">${lbl}${ws}${S.top_win!==false?' │ Escritorio':''}</div><div style="${cap};color:${acc}">${hh}:${mm}</div><div style="${cap}">${S.top_net?'↓1.2M ↑140K · ':''}${S.top_sys!==false?'CPU 14% · RAM 42%':'⚡ 92%'}</div>`;
+  }else{
+   tp.style.background=rgba;tp.style.borderRadius=rad+'px';tp.style.border=bdW?`${bdW}px solid ${acc}66`:'none';tp.style.backdropFilter='blur(10px)';tp.style.padding='0 12px';
+   tp.innerHTML=`<div>${lbl}${ws}${S.top_win!==false?' │ Escritorio':''}${S.top_media!==false?' │ ▶ Música':''}</div><div style="background:${acc}28;color:${acc};padding:2px 10px;border-radius:999px">${hh}:${mm}</div><div>${S.top_net?'↓1.2M ↑140K · ':''}${S.top_sys!==false?'CPU 14% · RAM 42%':''} ${S.top_bat!==false?'⚡ 92%':''}</div>`;
+  }
+ }
+}
+async function setTbCol(c){S.tb_color=c;sync();api('cfg',{k:'tb_color',v:c})}
+async function tbPreset(mode,col,alpha,blur,border){
+ S.tb_mode=mode;S.tb_color=col;S.tb_alpha=alpha;S.tb_blur=blur;S.tb_border=!!border;
+ sync();
+ await Promise.all([
+  api('cfg',{k:'tb_color',v:col}),
+  api('cfg',{k:'tb_alpha',v:alpha}),
+  api('cfg',{k:'tb_blur',v:blur}),
+  api('cfg',{k:'tb_border',v:border}),
+  api('cfg',{k:'tb_mode',v:mode})
+ ]);
+ toast('Estilo aplicado');
+}
+async function setWCol(c){if(S.widgets&&S.widgets[selW])S.widgets[selW].color=c;syncWEditor();renderWPrev();api('cfg',{k:`wi_${selW}_color`,v:c})}
+async function setWAcc(c){if(S.widgets&&S.widgets[selW])S.widgets[selW].accent=c;syncWEditor();renderWPrev();api('cfg',{k:`wi_${selW}_accent`,v:c})}
+async function applyWin(opts){
+ try{
+  const d=await(await api('win/apply',opts)).json();
+  if(d.ok)toast('Apariencia de Windows actualizada (con respaldo)');
+  else toast(d.error||'Error');
+ }catch{toast('Error aplicando apariencia')}
+}
+async function restoreWin(){
+ try{
+  const d=await(await fetch('/api/win/restore',{method:'POST'})).json();
+  if(d.ok)toast('Windows restaurado a su estado original');
+  else toast(d.error||'No hay respaldo previo');
+ }catch{toast('Error restaurando')}
+}
+async function exportRice(){
+ const data={
+  top:{on:S.top_on,style:S.top_style,pos:S.top_pos,ontop:S.top_ontop,height:S.top_height,margin:S.top_margin,radius:S.top_radius,bw:S.top_bw,glow:S.top_glow,font:S.top_font,alpha:S.top_alpha,bg:S.top_bg,fg:S.top_fg,accent:S.top_accent,ws:S.top_ws,win:S.top_win,media:S.top_media,net:S.top_net,sys:S.top_sys,bat:S.top_bat,c24:S.top_24h,label:S.top_label},
+  tb:{mode:S.tb_mode,color:S.tb_color,alpha:S.tb_alpha,blur:S.tb_blur,border:S.tb_border,align:S.tb_align},
+  widgets:S.widgets
+ };
+ const txt=JSON.stringify(data);
+ try{await navigator.clipboard.writeText(txt);toast('Rice copiado al portapapeles')}
+ catch{prompt('Copia tu configuración Rice:',txt)}
+}
+async function importRice(){
+ const raw=prompt('Pega aquí el JSON de tu Rice:');
+ if(!raw)return;
+ try{
+  const d=JSON.parse(raw),reqs=[];
+  if(d.top){
+   const m={on:'top_on',style:'top_style',pos:'top_pos',ontop:'top_ontop',height:'top_height',margin:'top_margin',radius:'top_radius',bw:'top_bw',glow:'top_glow',font:'top_font',alpha:'top_alpha',bg:'top_bg',fg:'top_fg',accent:'top_accent',ws:'top_ws',win:'top_win',media:'top_media',net:'top_net',sys:'top_sys',bat:'top_bat',c24:'top_24h',label:'top_label'};
+   for(const [k,sk] of Object.entries(m))if(d.top[k]!==undefined)reqs.push(api('cfg',{k:sk,v:typeof d.top[k]==='boolean'?(d.top[k]?1:0):d.top[k]}));
+  }
+  if(d.tb){
+   for(const [k,sk] of [['mode','tb_mode'],['color','tb_color'],['alpha','tb_alpha'],['blur','tb_blur'],['border','tb_border'],['align','tb_align']])
+    if(d.tb[k]!==undefined)reqs.push(api('cfg',{k:sk,v:typeof d.tb[k]==='boolean'?(d.tb[k]?1:0):d.tb[k]}));
+  }
+  if(Array.isArray(d.widgets)){
+   d.widgets.forEach((w,i)=>{for(const [f,val] of Object.entries(w))reqs.push(api('cfg',{k:`wi_${i}_${f}`,v:typeof val==='boolean'?(val?1:0):val}))});
+  }
+  await Promise.all(reqs);
+  load();toast('¡Rice importado correctamente!');
+ }catch{toast('JSON inválido')}
+}
+const RICES={
+ catppuccin:{bg:'#1e1e2e',fg:'#cdd6f4',acc:'#cba6f7',tb:'#1e1e2e',style:0,alpha:88,tbMode:3,tbAlpha:72},
+ tokyo:{bg:'#1a1b26',fg:'#c0caf5',acc:'#7aa2f7',tb:'#1a1b26',style:1,alpha:90,tbMode:2,tbAlpha:68},
+ dracula:{bg:'#282a36',fg:'#f8f8f2',acc:'#ff79c6',tb:'#282a36',style:0,alpha:90,tbMode:3,tbAlpha:75},
+ nord:{bg:'#2e3440',fg:'#eceff4',acc:'#88c0d0',tb:'#2e3440',style:1,alpha:86,tbMode:2,tbAlpha:65},
+ gruvbox:{bg:'#282828',fg:'#ebdbb2',acc:'#fabd2f',tb:'#282828',style:0,alpha:92,tbMode:4,tbAlpha:90},
+ macos:{bg:'#f5f7ff',fg:'#1d1d1f',acc:'#007aff',tb:'#eef3ff',style:2,alpha:78,tbMode:3,tbAlpha:62},
+ cyber:{bg:'#0d0c1d',fg:'#00f5d4',acc:'#f72585',tb:'#0d0c1d',style:1,alpha:92,tbMode:2,tbAlpha:72}
+};
+async function applyRice(name){
+ const p=RICES[name];if(!p)return;
+ S.top_on=true;S.top_style=p.style;S.top_bg=p.bg;S.top_fg=p.fg;S.top_accent=p.acc;S.top_alpha=p.alpha;
+ S.tb_mode=p.tbMode;S.tb_color=p.tb;S.tb_alpha=p.tbAlpha;
+ if(S.widgets){for(let i=0;i<S.widgets.length;i++){S.widgets[i].color=p.fg;S.widgets[i].accent=p.acc}}
+ sync();
+ await Promise.all([
+  api('cfg',{k:'top_on',v:1}),api('cfg',{k:'top_style',v:p.style}),api('cfg',{k:'top_bg',v:p.bg}),
+  api('cfg',{k:'top_fg',v:p.fg}),api('cfg',{k:'top_accent',v:p.acc}),api('cfg',{k:'top_alpha',v:p.alpha}),
+  api('cfg',{k:'tb_mode',v:p.tbMode}),api('cfg',{k:'tb_color',v:p.tb}),api('cfg',{k:'tb_alpha',v:p.tbAlpha}),
+  ...[0,1,2,3,4,5,6,7].flatMap(i=>[api('cfg',{k:`wi_${i}_color`,v:p.fg}),api('cfg',{k:`wi_${i}_accent`,v:p.acc})])
+ ]);
+ toast('Tema Linux aplicado');
+}
+$('#wpills').onclick=e=>{const b=e.target.closest('button');if(!b)return;selW=+b.dataset.wi;syncWEditor();renderWPrev()};
+$('#wprev-layer').onclick=e=>{const b=e.target.closest('[data-pick]');if(!b)return;selW=+b.dataset.pick;syncWEditor();renderWPrev()};
+setInterval(()=>{if($('#wg').classList.contains('on'))renderWPrev()},1000);
+let sig='';async function load(){try{S=await(await fetch('/api/state')).json();list=await(await fetch('/api/list')).json();sync();const g=JSON.stringify([list,S.current,S.status]);if(g!==sig){sig=g;render()}}catch(e){}}
+$('#grid').addEventListener('click',async e=>{const c=e.target.closest('.card');if(!c)return;const n=decodeURIComponent(c.dataset.n);
+ if(e.target.closest('.x')){if(confirm('¿Eliminar "'+nice(n)+'" de tu biblioteca?')){await api('del',{name:n});toast('Eliminado');setTimeout(load,300)}return}
+ await api('set',{name:n});toast('Aplicando '+nice(n));setTimeout(load,500)});
+$('#grid').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('card'))e.target.click()});
+$('#grid').addEventListener('mouseover',e=>{const v=e.target.closest('.card')?.querySelector('video');if(v)v.play()});
+$('#grid').addEventListener('mouseout',e=>{const v=e.target.closest('.card')?.querySelector('video');if(v)v.pause()});
+$('#q').oninput=render;
+$$('.seg[data-k]').forEach(s=>s.onclick=e=>{const b=e.target.closest('button');if(!b)return;S[s.dataset.k]=+b.dataset.v;sync();api('cfg',{k:s.dataset.k,v:b.dataset.v})});
+$$('.seg[data-wf]').forEach(s=>s.onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=s.dataset.wf;if(S.widgets&&S.widgets[selW])S.widgets[selW][f]=+b.dataset.v;syncWEditor();renderWPrev();api('cfg',{k:`wi_${selW}_${f}`,v:b.dataset.v})});
+$$('input[type=range][data-k]').forEach(r=>{r.oninput=()=>{const k=r.dataset.k;r.nextElementSibling.textContent=(k==='speed'||k==='tb_alpha'||k==='top_alpha')?r.value+'%':(k==='tb_blur'||k==='top_height'||k==='top_margin'||k==='top_radius'||k==='top_bw')?r.value+' px':r.value;if(k==='tb_alpha'||k==='tb_blur'||k.startsWith('top_')){S[k]=+r.value;renderWPrev()}};r.onchange=()=>{S[r.dataset.k]=+r.value;api('cfg',{k:r.dataset.k,v:r.value})}});
+$$('input[type=range][data-wf]').forEach(r=>{r.oninput=()=>{const f=r.dataset.wf;r.nextElementSibling.textContent=(f==='radius'||f==='ox'||f==='oy')?r.value+' px':r.value+'%';if(S.widgets&&S.widgets[selW])S.widgets[selW][f]=+r.value;renderWPrev()};r.onchange=()=>{api('cfg',{k:`wi_${selW}_${r.dataset.wf}`,v:r.value})}});
+const SKINS={
+ breeze:{dark:false,accent:'#1677c8',accentHi:'#3698e5',taskbar:[3,'#1677c8',56,12,1],
+  light:{ink:'#17263a',sub:'#64748b',glass:'linear-gradient(155deg,rgba(255,255,255,.82),rgba(236,246,255,.68))',edge:'rgba(255,255,255,.92)',line:'rgba(32,74,112,.1)',background:'radial-gradient(900px 600px at 5% 0%,#d7efff 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#e9e1ff 0,transparent 55%),#f2f7fc'},
+  darkPalette:{ink:'#e9f2fb',sub:'#a6b7ca',glass:'linear-gradient(155deg,rgba(40,57,76,.82),rgba(26,39,55,.75))',edge:'rgba(220,237,255,.18)',line:'rgba(220,237,255,.1)',background:'radial-gradient(900px 600px at 5% 0%,#203b55 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#34304e 0,transparent 55%),#111b27'}},
+ nord:{dark:true,accent:'#3d8997',accentHi:'#57a6b3',taskbar:[2,'#192532',72,17,1],
+  light:{ink:'#263443',sub:'#657584',glass:'linear-gradient(155deg,rgba(248,251,255,.84),rgba(225,234,242,.68))',edge:'rgba(255,255,255,.9)',line:'rgba(43,61,79,.1)',background:'radial-gradient(900px 600px at 5% 0%,#d5e5ee 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#dce4f1 0,transparent 55%),#eef2f6'},
+  darkPalette:{ink:'#e7edf5',sub:'#aab8c8',glass:'linear-gradient(155deg,rgba(48,63,79,.84),rgba(35,47,62,.76))',edge:'rgba(225,237,248,.17)',line:'rgba(225,237,248,.09)',background:'radial-gradient(900px 600px at 5% 0%,#263d50 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#344256 0,transparent 55%),#171f29'}},
+ catppuccin:{dark:true,accent:'#8966d7',accentHi:'#a283ef',taskbar:[2,'#241d31',74,18,1],
+  light:{ink:'#312b40',sub:'#746c83',glass:'linear-gradient(155deg,rgba(255,250,255,.84),rgba(244,235,250,.72))',edge:'rgba(255,255,255,.91)',line:'rgba(82,60,106,.1)',background:'radial-gradient(900px 600px at 5% 0%,#f4dff0 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#e7e1ff 0,transparent 55%),#f8f3fa'},
+  darkPalette:{ink:'#f3edf9',sub:'#b8a9c8',glass:'linear-gradient(155deg,rgba(57,44,72,.84),rgba(39,31,53,.77))',edge:'rgba(245,227,255,.17)',line:'rgba(245,227,255,.09)',background:'radial-gradient(900px 600px at 5% 0%,#402d51 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#302746 0,transparent 55%),#1c1725'}},
+ gruvbox:{dark:true,accent:'#996515',accentHi:'#b57b24',taskbar:[3,'#2c2823',70,15,1],
+  light:{ink:'#352f28',sub:'#756a5b',glass:'linear-gradient(155deg,rgba(255,250,235,.86),rgba(244,235,211,.72))',edge:'rgba(255,255,255,.89)',line:'rgba(67,52,34,.11)',background:'radial-gradient(900px 600px at 5% 0%,#f4dfb6 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#e9d8bd 0,transparent 55%),#f5efdf'},
+  darkPalette:{ink:'#f1e7cf',sub:'#c0ae8d',glass:'linear-gradient(155deg,rgba(62,55,45,.86),rgba(43,39,33,.79))',edge:'rgba(255,238,202,.16)',line:'rgba(255,238,202,.09)',background:'radial-gradient(900px 600px at 5% 0%,#51402d 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#403a31 0,transparent 55%),#211e1a'}},
+ mint:{dark:false,accent:'#087a5a',accentHi:'#159b75',taskbar:[3,'#d7f4e5',58,13,1],
+  light:{ink:'#19372d',sub:'#5b776d',glass:'linear-gradient(155deg,rgba(255,255,255,.84),rgba(232,250,241,.7))',edge:'rgba(255,255,255,.92)',line:'rgba(23,83,60,.1)',background:'radial-gradient(900px 600px at 5% 0%,#d3f1df 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#dceeff 0,transparent 55%),#f1f8f4'},
+  darkPalette:{ink:'#e7f6ef',sub:'#a9c8b9',glass:'linear-gradient(155deg,rgba(38,64,53,.84),rgba(27,48,41,.76))',edge:'rgba(222,255,238,.16)',line:'rgba(222,255,238,.09)',background:'radial-gradient(900px 600px at 5% 0%,#214936 0,transparent 58%),radial-gradient(800px 560px at 96% 5%,#203e4a 0,transparent 55%),#13231d'}}
+};
+let selectedSkin=localStorage.getItem('zenth-skin')||'breeze';
+function applySkinColors(dark){
+ const profile=SKINS[selectedSkin]||SKINS.breeze;
+ const palette=dark?(profile.darkPalette||profile.dark):profile.light;
+ const accent=selectedSkin==='custom'?(localStorage.getItem('zenth-custom-accent')||profile.accent):profile.accent;
+ document.body.dataset.skin=selectedSkin;
+ document.body.style.setProperty('--ink',palette.ink);
+ document.body.style.setProperty('--sub',palette.sub);
+ document.body.style.setProperty('--glass',palette.glass);
+ document.body.style.setProperty('--edge',palette.edge);
+ document.body.style.setProperty('--line',palette.line);
+ document.body.style.setProperty('--blue',accent);
+ document.body.style.setProperty('--accent',accent);
+ document.body.style.setProperty('--accent-hi',selectedSkin==='custom'?accent:profile.accentHi);
+ document.body.style.background=palette.background;
+ $$('.skin-card').forEach(button=>button.classList.toggle('on',button.dataset.skin===selectedSkin));
+}
+const mqDark=window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(mode){
+ const m=+(mode??0);
+ const isDark=m===2||(m===0&&(S.sys_dark!==undefined?!!S.sys_dark:mqDark.matches));
+ document.body.classList.toggle('dark',isDark);
+ applySkinColors(isDark);
+ $$('#themebar button').forEach(b=>b.classList.toggle('on',+b.dataset.th===m));
+}
+mqDark.addEventListener('change',()=>{if((S.theme??0)===0)applyTheme(0)});
+$('#themebar').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=+b.dataset.th;S.theme=m;applyTheme(m);api('cfg',{k:'theme',v:m})};
+applyTheme(0);
+$$('input[type=color][data-k]').forEach(c=>{c.oninput=()=>{S[c.dataset.k]=c.value;renderWPrev()};c.onchange=()=>{S[c.dataset.k]=c.value;api('cfg',{k:c.dataset.k,v:c.value})}});
+$$('input[type=color][data-wf]').forEach(c=>{c.oninput=()=>{if(S.widgets&&S.widgets[selW])S.widgets[selW][c.dataset.wf]=c.value;renderWPrev()};c.onchange=()=>{api('cfg',{k:`wi_${selW}_${c.dataset.wf}`,v:c.value})}});
+$$('input[type=checkbox][data-k]').forEach(c=>c.onchange=()=>{S[c.dataset.k]=c.checked;renderWPrev();api('cfg',{k:c.dataset.k,v:c.checked?1:0})});
+$$('input[type=search][data-k]').forEach(i=>i.onchange=()=>{S[i.dataset.k]=i.value;api('cfg',{k:i.dataset.k,v:i.value});toast('Guardado')});
+$$('input[type=checkbox][data-wf]').forEach(c=>c.onchange=()=>{const f=c.dataset.wf;if(S.widgets&&S.widgets[selW])S.widgets[selW][f]=c.checked;syncWEditor();renderWPrev();api('cfg',{k:`wi_${selW}_${f}`,v:c.checked?1:0})});
+$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('.pg').forEach(p=>p.classList.toggle('on',p.id===b.dataset.p));if(b.dataset.p==='ws'&&!wsAll.length&&!wsLoading)loadWs(false);if(b.dataset.p==='win')loadWindowsAppearance()});
+async function up(files){for(const f of files){toast('Añadiendo '+f.name+'…');await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})}toast('Listo');load()}
+$('#add').onclick=()=>$('#file').click();$('#file').onchange=e=>up(e.target.files);
+addEventListener('dragover',e=>{e.preventDefault();$('#drop').classList.add('show')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#drop').classList.remove('show')});
+addEventListener('drop',e=>{e.preventDefault();$('#drop').classList.remove('show');up(e.dataTransfer.files)});
+
+// Organizador Universal & Utilidades
+async function loadWindowsAppearance(){
+ try{
+  const d=await(await fetch('/api/windows/appearance')).json();
+  if(!d.ok)throw new Error(d.error||'No se pudo leer la configuración');
+  $('#win-appearance').textContent=`Windows: ${d.system_light?'Claro':'Oscuro'} · Aplicaciones: ${d.apps_light?'Claro':'Oscuro'} · Transparencia: ${d.transparency?'activada':'desactivada'}`;
+  $('#win-accent').value=d.accent||'#1677c8';
+  $('#win-restore').disabled=!d.has_backup;
+  $('#win-backup-note').textContent=d.has_backup?'Hay una copia anterior guardada por Zenth.':'Todavía no hay una copia guardada.';
+ }catch(e){$('#win-appearance').textContent=e.message||'No se pudo consultar la apariencia'}
+}
+function chooseWinOption(group,value){
+ group.querySelectorAll('button').forEach(button=>button.classList.toggle('on',button.dataset.v===value));
+}
+async function applySkinProfile(name){
+ const profile=SKINS[name];if(!profile)return;
+ selectedSkin=name;localStorage.setItem('zenth-skin',name);
+ S.theme=profile.dark?2:1;
+ applyTheme(S.theme);
+ $('#win-accent').value=profile.accent;
+ const mode=profile.dark?'dark':'light';
+ chooseWinOption($('#win-system'),mode);chooseWinOption($('#win-apps'),mode);chooseWinOption($('#win-transparency'),'on');
+ await api('cfg',{k:'theme',v:S.theme});
+ await tbPreset(...profile.taskbar);
+ try{
+  const params=new URLSearchParams({system:mode,apps:mode,transparency:'on',accent:profile.accent});
+  const d=await(await fetch('/api/windows/appearance?'+params,{method:'POST'})).json();
+  if(!d.ok)throw new Error(d.error||'No se pudo aplicar el perfil a Windows');
+  const label={breeze:'Breeze',nord:'Nord',catppuccin:'Lavanda',gruvbox:'Ámbar',mint:'Menta'}[name];
+  toast(`Perfil ${label} aplicado`);
+  await loadWindowsAppearance();
+ }catch(e){toast(`Perfil aplicado a Zenth; Windows indicó: ${e.message||'error'}`)}
+}
+$('#skin-grid').onclick=e=>{
+ const card=e.target.closest('button[data-skin]');if(card)applySkinProfile(card.dataset.skin);
+};
+$$('#win-system,#win-apps,#win-transparency').forEach(group=>group.onclick=e=>{
+ const button=e.target.closest('button[data-v]');if(!button)return;
+ group.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===button));
+});
+$('#win-refresh').onclick=loadWindowsAppearance;
+$('#win-apply').onclick=async()=>{
+ const params=new URLSearchParams({
+  system:$('#win-system .on').dataset.v,
+  apps:$('#win-apps .on').dataset.v,
+  transparency:$('#win-transparency .on').dataset.v,
+  accent:$('#win-accent').value
+ });
+ const button=$('#win-apply');button.disabled=true;toast('Aplicando apariencia de Windows…');
+ try{
+  const d=await(await fetch('/api/windows/appearance?'+params,{method:'POST'})).json();
+  if(!d.ok)throw new Error(d.error||'No se pudieron aplicar los cambios');
+  toast('Apariencia de Windows actualizada');await loadWindowsAppearance();
+ }catch(e){toast(e.message||'No se pudo aplicar la apariencia')}
+ finally{button.disabled=false}
+};
+$('#win-restore').onclick=async()=>{
+ if(!confirm('¿Restaurar los valores de apariencia guardados antes del primer cambio de Zenth?'))return;
+ const button=$('#win-restore');button.disabled=true;
+ try{
+  const d=await(await fetch('/api/windows/appearance/restore',{method:'POST'})).json();
+  if(!d.ok)throw new Error(d.error||'No se pudo restaurar');
+  toast('Apariencia anterior restaurada');await loadWindowsAppearance();
+ }catch(e){toast(e.message||'No se pudo restaurar')}
+ finally{button.disabled=false}
+};
+$('#win-accent-apply').onclick=async()=>{
+ const accent=$('#win-accent').value;
+ selectedSkin='custom';localStorage.setItem('zenth-skin','custom');localStorage.setItem('zenth-custom-accent',accent);
+ applyTheme(S.theme??0);
+ const mode=S.tb_mode===0?3:S.tb_mode;
+ await tbPreset(mode,accent,S.tb_alpha||65,S.tb_blur||12,S.tb_border?1:0);
+ const button=$('#win-accent-apply');button.disabled=true;
+ try{
+  const params=new URLSearchParams({system:'keep',apps:'keep',transparency:'keep',accent});
+  const d=await(await fetch('/api/windows/appearance?'+params,{method:'POST'})).json();
+  if(!d.ok)throw new Error(d.error||'No se pudo aplicar el color en Windows');
+  toast('Color de acento aplicado');await loadWindowsAppearance();
+ }catch(e){toast(`Color aplicado a Zenth; Windows indicó: ${e.message||'error'}`)}
+ finally{button.disabled=false}
+};
+let orgFolder='downloads';
+$('#org-folders').onclick=e=>{const b=e.target.closest('button');if(!b)return;orgFolder=b.dataset.f;$$('#org-folders button').forEach(x=>x.classList.toggle('on',x===b));$('#org-custom').value=''};
+async function execOrg(dry){
+ const folder=$('#org-custom').value.trim()||orgFolder;
+ const q=new URLSearchParams({folder,dry:dry?1:0,empty:S.org_clean_empty===false?0:1,dirs:S.org_move_dirs===false?0:1,links:S.org_ignore_links===false?0:1,fb:S.org_fallback_ext===false?0:1,date:S.org_by_date?1:0,skip:S.org_skip_conflict?1:0,rules:S.org_custom_rules||'',ignore:S.org_ignore_names||''});
+ toast(dry?'Simulando…':'Organizando archivos…');
+ try{
+  const r=await fetch('/api/org/run?'+q,{method:'POST'});
+  const d=await r.json();
+  if(!d.ok){toast(d.error||'Error');return}
+  $('#org-res').hidden=false;
+  $('#org-sum').textContent=(d.dry?'[Simulación] ':'')+`${d.moved} archivos, ${d.dirs} carpetas movidas, ${d.empty} vacías eliminadas (${d.skipped} protegidos)`;
+  $('#org-path').textContent=d.target;
+  $('#org-log').innerHTML=d.items.length?d.items.map(x=>`<div>• ${eh(x)}</div>`).join(''):'<div>Todo ya estaba organizado.</div>';
+  const mb=d.bytes/(1024*1024);
+  $('#org-stats').innerHTML=[
+   ['Archivos',d.moved],
+   ['Carpetas',d.dirs],
+   ['Vacías',d.empty],
+   ['Protegidos',d.skipped]
+  ].map(([label,value])=>`<div class="glass sec" style="padding:10px 12px;margin:0"><b style="display:block;font-size:18px">${value}</b><small>${label}</small></div>`).join('')+
+   `<div class="glass sec" style="padding:10px 12px;margin:0;grid-column:1/-1"><small>${mb<0.1?(d.bytes+' B'):mb.toFixed(mb<10?2:1)+' MB'} procesados</small></div>`;
+  $('#org-undo').hidden=!d.can_undo;
+  $('#org-copy').hidden=d.items.length===0;
+  $('#org-copy').dataset.report=(d.dry?'Simulación: ':'Resumen: ')+`${d.moved} archivos, ${d.dirs} carpetas, ${d.empty} vacías, ${d.skipped} protegidos\n`+d.items.join('\n');
+  toast(d.dry?'Simulación lista':'¡Carpeta organizada!');
+ }catch(e){toast('Error al organizar')}
+}
+$('#org-run').onclick=()=>execOrg(false);
+$('#org-sim').onclick=()=>execOrg(true);
+$('#org-copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('#org-copy').dataset.report||'');toast('Resumen copiado')}
+ catch{toast('No se pudo copiar el resumen')}
+};
+$('#org-undo').onclick=async()=>{
+ const r=await fetch('/api/org/undo',{method:'POST'});
+ const d=await r.json();
+ if(d.ok){$('#org-undo').hidden=true;toast(`Se restauraron ${d.restored} elementos`)}
+ else toast(d.error||'Nada que deshacer');
+};
+async function runUtil(name,msg){await fetch('/api/util/'+name,{method:'POST'});toast(msg)}
+async function openFolder(folder){
+ await fetch('/api/util/open?folder='+encodeURIComponent(folder),{method:'POST'});
+ toast('Abriendo carpeta…');
+}
+async function cleanTemp(){
+ const b=$('#u-temp');b.disabled=true;toast('Limpiando temporales…');
+ try{const d=await(await fetch('/api/util/temp',{method:'POST'})).json();toast(`Liberados ${d.mb} MB (${d.count} elementos)`)}
+ catch{toast('Error al limpiar')}finally{b.disabled=false}
+}
+let updPoll=null;
+async function checkUpd(){
+ const b=$('#upd-chk');b.disabled=true;toast('Buscando actualizaciones…');
+ try{
+  const d=await(await fetch('/api/update/check')).json();
+  if(!d.ok){$('#upd-notes').textContent=d.error||'No se pudo comprobar';toast(d.error||'Error');return}
+  if(d.available){
+   $('#upd-stat').textContent=`¡Nueva versión v${d.version.replace(/^v/i,'')} disponible!`;
+   $('#upd-notes').textContent=d.notes||'Mejoras y correcciones';
+   $('#upd-apply').hidden=false;$('#upd-apply').disabled=false;$('#upd-apply').textContent='Actualizar ahora';
+   $('#upd-cancel').hidden=false;
+   toast(`Nueva versión ${d.version} lista`);
+  }else{
+   $('#upd-stat').textContent=`Zenth v${d.current} está al día`;
+   $('#upd-notes').textContent='Ya tienes la versión más reciente.';
+   $('#upd-apply').hidden=true;$('#upd-cancel').hidden=true;
+   toast('Ya tienes la última versión');
+  }
+ }catch{toast('Error de conexión')}finally{b.disabled=false}
+}
+async function applyUpd(){
+ toast('Descargando actualización…');
+ $('#upd-apply').disabled=true;$('#upd-apply').textContent='Descargando…';
+ $('#upd-cancel').hidden=false;
+ try{
+  const d=await(await fetch('/api/update/apply',{method:'POST'})).json();
+  if(!d.ok){toast(d.error||'Error al actualizar');$('#upd-apply').disabled=false;$('#upd-apply').textContent='Actualizar ahora';return}
+  clearInterval(updPoll);
+  updPoll=setInterval(async()=>{
+   try{
+    const s=await(await fetch('/api/update/status')).json();
+    if(s.status==='installing'){$('#upd-apply').textContent='Instalando…';clearInterval(updPoll)}
+    else if(s.status==='cancelled'){clearInterval(updPoll);$('#upd-apply').disabled=false;$('#upd-apply').textContent='Actualizar ahora'}
+    else if(s.status.startsWith('error:')){clearInterval(updPoll);toast(s.status.slice(6));$('#upd-apply').disabled=false;$('#upd-apply').textContent='Actualizar ahora'}
+   }catch{clearInterval(updPoll);toast('Reiniciando Zenth con la nueva versión…')}
+  },400);
+ }catch{toast('Error al iniciar actualización');$('#upd-apply').disabled=false;$('#upd-apply').textContent='Actualizar ahora'}
+}
+async function cancelUpd(){
+ clearInterval(updPoll);
+ try{await fetch('/api/update/cancel',{method:'POST'})}catch{}
+ $('#upd-apply').hidden=true;$('#upd-apply').disabled=false;$('#upd-apply').textContent='Actualizar ahora';
+ $('#upd-cancel').hidden=true;
+ $('#upd-notes').textContent='Actualización cancelada.';
+ toast('Actualización cancelada');
+}
+
+// Workshop unificado (catálogo principal + catálogo HD adicional)
+const eh=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const CATS=[['','Todas'],['Anime','Anime'],['Gaming','Gaming'],['Fantasy','Fantasía'],['Landscape','Paisajes'],['Relaxing','Relajante'],['Sci-Fi','Sci-Fi'],['Cyberpunk','Cyberpunk'],['Abstract','Abstracto'],['Vehicle','Vehículos'],['Nature','Naturaleza'],['Pixel Art','Pixel Art'],['Music','Música']];
+const LIVELY_MAP={anime:'Anime',games:'Gaming','art-fantasy':'Fantasy',nature:'Nature',landscape:'Landscape',relaxing:'Relaxing',scifi:'Sci-Fi','sci-fi':'Sci-Fi',space:'Sci-Fi',cyberpunk:'Cyberpunk',abstract:'Abstract',cars:'Vehicle',vehicles:'Vehicle','pixel-art':'Pixel Art',music:'Music'};
+let wsAll=[],wsFilt=[],wsShown=0,wsCat='',wsLoading=false,wsCur=null;
+const wsSlug=x=>x._dl?('lv_'+x.slug):(x.path||'').replace(/^\/wallpaper\//,'');
+const wsTitle=x=>x.localizedCopy?.es?.title||x.title||wsSlug(x);
+const wsThumb=x=>x._thumb||`https://media.wallpaperengine.space/card-thumbs/v1/${encodeURIComponent(wsSlug(x))}.webp`;
+function mapLively(arr){
+ return (arr||[]).map(x=>({
+  slug:x.slug,title:x.title,resolution:(x.width&&x.height)?`${x.width} × ${x.height}`:(x.resolution||'HD'),
+  type:x.size?`MP4 · ${x.size}`:'MP4',
+  categories:[...new Set((x.categories||[]).map(c=>LIVELY_MAP[c.toLowerCase()]||c))],
+  tags:x.tags||[],_thumb:x.cover_url||x.cover_320_url,_prev:x.preview_url,_dl:x.download_url,
+  _rank:Math.max(1000,500000-(x.launch_rank||999)*450)
+ }));
+}
+function renderCats(){
+ $('#wcats').innerHTML=CATS.map(([k,l])=>`<button class="${wsCat===k?'on':''}" data-c="${eh(k)}">${eh(l)}</button>`).join('');
+}
+$('#wcats').onclick=e=>{const b=e.target.closest('button');if(!b)return;wsCat=b.dataset.c;renderCats();filterWs()};
+function filterWs(){
+ const q=$('#wq').value.trim().toLowerCase(),s=$('#wsort').value;
+ wsFilt=wsAll.filter(x=>{
+  if(wsCat&&!(x.categories||[]).includes(wsCat))return false;
+  if(!q)return true;
+  return wsTitle(x).toLowerCase().includes(q)||(x.title||'').toLowerCase().includes(q)||(x.tags||[]).some(t=>t.toLowerCase().includes(q));
+ });
+ if(s==='pop')wsFilt.sort((a,b)=>(b.steamWorkshop?.lifetimeSubscriptions||b._rank||0)-(a.steamWorkshop?.lifetimeSubscriptions||a._rank||0));
+ else if(s==='trend')wsFilt.sort((a,b)=>(b.steamWorkshop?.subscriptionsDelta||b._rank||0)-(a.steamWorkshop?.subscriptionsDelta||a._rank||0));
+ else wsFilt.sort((a,b)=>(b.lastmod||'').localeCompare(a.lastmod||''));
+ wsShown=0;$('#wgrid').innerHTML='';moreWs();
+}
+function moreWs(){
+ const next=wsFilt.slice(wsShown,wsShown+48);
+ wsShown+=next.length;
+ $('#wgrid').insertAdjacentHTML('beforeend',next.map(x=>{
+  const sl=wsSlug(x),t=wsTitle(x),res=(x.resolution||'').replace(' x ','×');
+  const subTxt=x.steamWorkshop?.lifetimeSubscriptions?`${x.steamWorkshop.lifetimeSubscriptions.toLocaleString()} subs`:'4K / HD';
+  return `<div class="glass card" data-slug="${eh(sl)}" tabindex="0">
+   <div class="m"><img loading="lazy" referrerpolicy="no-referrer" src="${eh(wsThumb(x))}" alt=""></div>
+   <div class="badges">${res?`<span class="badge">${eh(res)}</span>`:''}<span class="badge">${eh(x.type||'Video')}</span></div>
+   <div class="n" title="${eh(t)}">${eh(t)}</div>
+   <div class="sub"><span>${subTxt}</span><span>${eh((x.categories||[])[0]||'')}</span></div>
+  </div>`;
+ }).join(''));
+ if(!wsFilt.length)$('#wgrid').innerHTML=`<div class="empty" style="grid-column:1/-1">No se encontraron fondos en Workshop.</div>`;
+ $('#winfo').textContent=`Mostrando ${wsShown.toLocaleString()} de ${wsFilt.length.toLocaleString()} fondos disponibles`;
+ $('#wmore').hidden=wsShown>=wsFilt.length;
+}
+async function loadWs(refresh){
+ wsLoading=true;$('#wref').disabled=true;$('#winfo').textContent='Cargando catálogo…';
+ try{
+  const q=refresh?'?refresh=1':'';
+  const [r1,r2]=await Promise.allSettled([
+   fetch('/api/workshop/catalog'+q).then(r=>r.json()),
+   fetch('/api/workshop/lively'+q).then(r=>r.json())
+  ]);
+  const a1=(r1.status==='fulfilled'&&Array.isArray(r1.value))?r1.value:[];
+  const a2=(r2.status==='fulfilled'&&Array.isArray(r2.value?.wallpapers))?mapLively(r2.value.wallpapers):[];
+  if(!a1.length&&!a2.length)throw new Error('No se pudo cargar el catálogo');
+  wsAll=[...a2,...a1];filterWs();
+ }catch(e){$('#winfo').textContent='No se pudo cargar Workshop: '+e.message}
+ finally{wsLoading=false;$('#wref').disabled=false}
+}
+$('#wq').oninput=filterWs;$('#wsort').onchange=filterWs;$('#wmore').onclick=moreWs;$('#wref').onclick=()=>loadWs(true);
+$('#wgrid').addEventListener('click',async e=>{
+ const c=e.target.closest('.card');if(!c)return;
+ const sl=c.dataset.slug;wsCur=wsAll.find(x=>wsSlug(x)===sl);if(!wsCur)return;
+ $('#wmt').textContent=wsTitle(wsCur);
+ $('#wmeta').textContent=[wsCur.resolution,wsCur.type,(wsCur.categories||[]).join(', '),wsCur.steamWorkshop?.lifetimeSubscriptions?wsCur.steamWorkshop.lifetimeSubscriptions.toLocaleString()+' suscripciones':null].filter(Boolean).join(' · ');
+ $('#wmm').innerHTML=`<img referrerpolicy="no-referrer" src="${eh(wsThumb(wsCur))}" alt="">`;
+ $('#wdl').disabled=false;$('#wapply').disabled=false;
+ $('#wmodal').classList.add('show');
+ if(wsCur._prev){
+  $('#wmm').innerHTML=`<video src="${eh(wsCur._prev)}" referrerpolicy="no-referrer" autoplay loop muted playsinline controls></video>`;
+  return;
+ }
+ try{
+  const r=await fetch('/api/workshop/video?slug='+encodeURIComponent(sl));
+  const d=await r.json();
+  if(d.url&&wsCur&&wsSlug(wsCur)===sl&&$('#wmodal').classList.contains('show')){
+   $('#wmm').innerHTML=`<video src="${eh(d.url)}" referrerpolicy="no-referrer" autoplay loop muted playsinline controls></video>`;
+  }
+ }catch{}
+});
+$('#wgrid').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('card'))e.target.click()});
+function closeModal(){$('#wmodal').classList.remove('show');$('#wmm').innerHTML='';wsCur=null}
+$('#wclose').onclick=closeModal;
+$('#wmodal').onclick=e=>{if(e.target===$('#wmodal'))closeModal()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#wmodal').classList.contains('show'))closeModal()});
+async function dlWs(apply){
+ if(!wsCur)return;
+ const sl=wsSlug(wsCur),t=wsTitle(wsCur),dlUrl=wsCur._dl;
+ $('#wdl').disabled=true;$('#wapply').disabled=true;
+ toast(apply?'Descargando y aplicando…':'Descargando video…');
+ try{
+  const r=await (dlUrl
+   ?fetch('/api/workshop/download_direct?'+new URLSearchParams({url:dlUrl,title:t,apply:apply?'1':'0'}),{method:'POST'})
+   :fetch('/api/workshop/download?'+new URLSearchParams({slug:sl,title:t,apply:apply?'1':'0'}),{method:'POST'}));
+  const d=await r.json();
+  if(!d.ok)throw new Error(d.error||'Error');
+  toast((apply?'Aplicado: ':'Guardado: ')+d.name);
+  closeModal();load();
+ }catch(e){toast('Error: '+e.message);$('#wdl').disabled=false;$('#wapply').disabled=false}
+}
+$('#wdl').onclick=()=>dlWs(false);$('#wapply').onclick=()=>dlWs(true);
+renderCats();
+load();setInterval(load,3000);
+</script></body></html>

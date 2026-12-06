@@ -1,0 +1,10 @@
+target/
+*.exe
+*.dll
+*.res
+ui_profile/
+workshop_cache.json
+config.txt
+videos/
+updater.rs
+version.json
