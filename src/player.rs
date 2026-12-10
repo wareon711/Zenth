@@ -9,8 +9,9 @@ use windows::Win32::Graphics::Direct3D::{
     D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
 };
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread, ID3D11Texture2D,
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
+    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread,
+    ID3D11Texture2D, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+    D3D11_SDK_VERSION,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
@@ -19,6 +20,12 @@ use windows::Win32::Graphics::Dxgi::{
     IDXGIDevice, IDXGIDevice1, IDXGIDevice3, IDXGIFactory2, IDXGISwapChain1, DXGI_PRESENT,
     DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
+
+#[link(name = "winmm")]
+extern "system" {
+    fn timeBeginPeriod(uPeriod: u32) -> u32;
+    fn timeEndPeriod(uPeriod: u32) -> u32;
+}
 use windows::Win32::Media::MediaFoundation::{
     CLSID_MFMediaEngineClassFactory, IMFMediaEngine, IMFMediaEngineClassFactory,
     IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, IMFDXGIDeviceManager, MFARGB,
@@ -104,6 +111,7 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 
 struct Gpu {
     device: ID3D11Device,
+    _ctx: ID3D11DeviceContext,
     dxgi_mgr: IMFDXGIDeviceManager,
 }
 
@@ -143,7 +151,7 @@ unsafe fn create_gpu() -> Option<Gpu> {
         )
         .ok()?;
     }
-    let (device, _ctx) = (dev?, ctx?);
+    let (device, ctx) = (dev?, ctx?);
     if let Ok(mt) = device.cast::<ID3D11Multithread>() {
         let _ = mt.SetMultithreadProtected(true);
     }
@@ -155,7 +163,7 @@ unsafe fn create_gpu() -> Option<Gpu> {
     MFCreateDXGIDeviceManager(&mut token, &mut mgr).ok()?;
     let dxgi_mgr = mgr?;
     dxgi_mgr.ResetDevice(&device, token).ok()?;
-    Some(Gpu { device, dxgi_mgr })
+    Some(Gpu { device, _ctx: ctx, dxgi_mgr })
 }
 
 unsafe fn create_swapchain(device: &ID3D11Device, wall: isize, sw: i32, sh: i32) -> Option<IDXGISwapChain1> {
@@ -297,8 +305,8 @@ struct RenderState {
     speed: u32,
     volume: u32,
     paused: bool,
-    warming: bool,
     standby_ready: bool,
+    preroll_started: bool,
     last_pts: i64,
 }
 
@@ -314,8 +322,8 @@ impl RenderState {
                 self.speed = speed;
                 self.volume = volume;
                 self.paused = false;
-                self.warming = false;
                 self.standby_ready = false;
+                self.preroll_started = false;
                 self.last_pts = -1;
                 self.saved_pos = 0.0;
                 self.is_still = is_still_ext(&path);
@@ -325,7 +333,7 @@ impl RenderState {
                 self.last_url = format!("file:///{}", path.to_string_lossy().replace('\\', "/"));
                 self.active = create_engine(&self.gpu, &self.last_url, speed, volume, true);
                 if !self.is_still {
-                    // Segundo motor silenciado: decodifica el fotograma 0 y se pausa listo para el empalme
+                    // Segundo motor silenciado: decodifica el fotograma 0 y se pausa listo para el relevo sin transición
                     self.standby = create_engine(&self.gpu, &self.last_url, speed, 0, true);
                 }
             }
@@ -341,7 +349,7 @@ impl RenderState {
                     if let Some(eng) = &self.standby {
                         let _ = eng.Pause();
                     }
-                    self.warming = false;
+                    self.preroll_started = false;
                     trim_process(&self.gpu);
                 } else if !self.is_still {
                     if let Some(eng) = &self.active {
@@ -358,6 +366,7 @@ impl RenderState {
                     if self.standby.is_none() && !self.last_url.is_empty() {
                         self.standby = create_engine(&self.gpu, &self.last_url, self.speed, 0, true);
                         self.standby_ready = false;
+                        self.preroll_started = false;
                     } else if !self.standby_ready {
                         if let Some(eng) = &self.standby {
                             let _ = eng.Play();
@@ -384,7 +393,8 @@ impl RenderState {
                 self.last_url.clear();
                 self.sc = None;
                 self.paused = true;
-                self.warming = false;
+                self.standby_ready = false;
+                self.preroll_started = false;
                 trim_process(&self.gpu);
             }
         }
@@ -393,6 +403,7 @@ impl RenderState {
 
 fn render_thread(rx: mpsc::Receiver<Cmd>) {
     unsafe {
+        timeBeginPeriod(1);
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let _ = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
         windows_sys::Win32::System::Threading::SetThreadPriority(
@@ -400,7 +411,10 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             1, // THREAD_PRIORITY_ABOVE_NORMAL
         );
 
-        let Some(gpu) = create_gpu() else { return };
+        let Some(gpu) = create_gpu() else {
+            timeEndPeriod(1);
+            return;
+        };
         let mut s = RenderState {
             gpu,
             sc: None,
@@ -415,10 +429,11 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             speed: 100,
             volume: 0,
             paused: false,
-            warming: false,
             standby_ready: false,
+            preroll_started: false,
             last_pts: -1,
         };
+        const PREROLL_SECS: f64 = 0.055;
 
         loop {
             while let Ok(cmd) = rx.try_recv() {
@@ -448,7 +463,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                 continue;
             }
 
-            // Precalentar el segundo motor: decodifica el fotograma 0 en silencio y se pausa ahí (listo, sin seek)
+            // Precalentar el segundo motor: decodifica el fotograma 0 en silencio y se pausa ahí
             if !s.is_still && !s.standby_ready && !s.paused {
                 if let Some(stb) = &s.standby {
                     if !stb.IsSeeking().as_bool()
@@ -461,23 +476,35 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                 }
             }
 
-            // Empalme sin tirón: el siguiente ciclo ya tiene su primer fotograma decodificado
+            // Relevo directo sin crossfade: pre-arranca el motor en espera ~55ms antes del final y cambia al instante
             if !s.is_still {
                 if let (Some(act), Some(stb)) = (&s.active, &s.standby) {
                     let dur = act.GetDuration();
                     let cur = act.GetCurrentTime();
-                    if dur.is_finite() && dur > 0.6 && s.standby_ready && (dur - cur <= 0.045 || act.IsEnded().as_bool()) {
-                        let _ = stb.SetMuted(s.volume == 0);
-                        let _ = stb.SetVolume(s.volume as f64 / 100.0);
-                        let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
-                        let _ = stb.Play();
-                        let _ = act.SetMuted(true);
-                        let _ = act.SetVolume(0.0);
-                        let _ = act.SetCurrentTime(0.0);
-                        let _ = act.Play();
-                        std::mem::swap(&mut s.active, &mut s.standby);
-                        s.standby_ready = false;
-                        s.last_pts = -1;
+                    let rem = if dur.is_finite() { dur - cur } else { f64::INFINITY };
+                    if dur.is_finite() && dur > 0.8 && s.standby_ready {
+                        if !s.preroll_started && rem <= PREROLL_SECS {
+                            let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
+                            let _ = stb.Play();
+                            s.preroll_started = true;
+                        }
+                        if act.IsEnded().as_bool() || rem <= 0.012 {
+                            let _ = act.Pause();
+                            let _ = act.SetMuted(true);
+                            let _ = act.SetVolume(0.0);
+                            let _ = stb.SetMuted(s.volume == 0);
+                            let _ = stb.SetVolume(s.volume as f64 / 100.0);
+                            if !s.preroll_started {
+                                let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
+                                let _ = stb.Play();
+                            }
+                            let _ = act.SetCurrentTime(0.0);
+                            let _ = act.Play();
+                            std::mem::swap(&mut s.active, &mut s.standby);
+                            s.standby_ready = false;
+                            s.preroll_started = false;
+                            s.last_pts = -1;
+                        }
                     } else if act.IsEnded().as_bool() {
                         let _ = act.SetCurrentTime(0.0);
                         let _ = act.Play();
@@ -506,11 +533,12 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         }
                     }
                 } else {
-                    std::thread::sleep(Duration::from_millis(4));
+                    std::thread::sleep(Duration::from_millis(2));
                 }
             }
         }
         shutdown_engine(&mut s.active);
         shutdown_engine(&mut s.standby);
+        timeEndPeriod(1);
     }
 }
