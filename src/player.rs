@@ -743,6 +743,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         s.loop_wrapped = false;
                         s.wrapped_pos_seen = false;
                         s.handoff_start = None;
+                        trim_process(&s.gpu);
                         continue;
                     }
 
@@ -784,26 +785,18 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
                         let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
                         let cur = if !s.is_still { eng.GetCurrentTime() } else { 999.0 };
-                        let cw = (s.sw / 2).max(320);
-                        let ch = (s.sh / 2).max(180);
-                        let max_win = 0.09 * rate.max(1.0);
-                        let min_step = 0.028 * rate;
-                        let max_frames = 3usize;
+                        let max_win = 0.28 * rate.max(1.0);
+                        let min_step = 0.035 * rate;
+                        let max_frames = 8usize;
                         let capture_cache = !s.is_still && !s.cache_done && s.bridge.is_some() && cur <= max_win + 0.08;
                         if capture_cache {
                             if eng.TransferVideoFrame(&back, Some(&src), &dst, border).is_ok() {
                                 if s.cache.len() < max_frames && cur <= max_win {
                                     if s.last_cap_cur < 0.0 || (cur - s.last_cap_cur) >= min_step {
-                                        if let Some((ctex, csrv)) = create_tex_srv(&s.gpu.device, cw, ch, true) {
-                                            if let Some((csrc, mut cdst)) = calc_rects(eng, cw, ch, s.fit) {
-                                                if cdst.right <= cdst.left || cdst.bottom <= cdst.top {
-                                                    cdst = RECT { left: 0, top: 0, right: cw, bottom: ch };
-                                                }
-                                                if eng.TransferVideoFrame(&ctex, Some(&csrc), &cdst, border).is_ok() {
-                                                    s.cache.push((cur, csrv));
-                                                    s.last_cap_cur = cur;
-                                                }
-                                            }
+                                        if let Some((ctex, csrv)) = create_tex_srv(&s.gpu.device, s.sw, s.sh, false) {
+                                            s.gpu.ctx.CopyResource(&ctex, &back);
+                                            s.cache.push((cur, csrv));
+                                            s.last_cap_cur = cur;
                                         }
                                     }
                                 } else if !s.cache.is_empty() {
@@ -823,7 +816,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         if eng.TransferVideoFrame(&back, Some(&src), &dst, border).is_ok() {
                             s.last_pts = pts;
                             let dur = eng.GetDuration();
-                            if !s.is_still && s.cache_done && !s.cache.is_empty() && !s.paused && dur.is_finite() && dur > 0.9 && cur > 0.25 {
+                            if !s.is_still && s.cache_done && !s.cache.is_empty() && !s.paused && dur.is_finite() && dur > 0.9 && cur > 0.35 {
                                 let b_secs = ((dur / rate) * 0.22).min(0.35);
                                 if dur - cur <= b_secs * rate {
                                     if let Some(b) = &s.bridge {
