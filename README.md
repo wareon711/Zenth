@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="zenth-logo.png" alt="Zenth Logo" width="128" height="128" />
+<img src="assets/zenth-logo.png" alt="Zenth Logo" width="128" height="128" />
 
 # ✦ ZENTH ✦
 
