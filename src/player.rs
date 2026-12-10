@@ -306,9 +306,8 @@ struct RenderState {
     volume: u32,
     paused: bool,
     standby_ready: bool,
+    standby_seeking0: bool,
     preroll_started: bool,
-    stb_warmed: bool,
-    stb_pause_pos: f64,
     reset_at: Option<Instant>,
     last_frame_at: Instant,
     last_pts: i64,
@@ -327,9 +326,8 @@ impl RenderState {
                 self.volume = volume;
                 self.paused = false;
                 self.standby_ready = false;
+                self.standby_seeking0 = false;
                 self.preroll_started = false;
-                self.stb_warmed = false;
-                self.stb_pause_pos = 0.0;
                 self.reset_at = None;
                 self.last_frame_at = Instant::now();
                 self.last_pts = -1;
@@ -358,7 +356,7 @@ impl RenderState {
                         let _ = eng.Pause();
                     }
                     self.preroll_started = false;
-                    self.stb_warmed = false;
+                    self.standby_seeking0 = false;
                     self.reset_at = None;
                     trim_process(&self.gpu);
                 } else if !self.is_still {
@@ -376,8 +374,8 @@ impl RenderState {
                     if self.standby.is_none() && !self.last_url.is_empty() {
                         self.standby = create_engine(&self.gpu, &self.last_url, self.speed, 0, true);
                         self.standby_ready = false;
+                        self.standby_seeking0 = false;
                         self.preroll_started = false;
-                        self.stb_warmed = false;
                         self.reset_at = None;
                     } else if !self.standby_ready {
                         if let Some(eng) = &self.standby {
@@ -406,9 +404,8 @@ impl RenderState {
                 self.sc = None;
                 self.paused = true;
                 self.standby_ready = false;
+                self.standby_seeking0 = false;
                 self.preroll_started = false;
-                self.stb_warmed = false;
-                self.stb_pause_pos = 0.0;
                 self.reset_at = None;
                 trim_process(&self.gpu);
             }
@@ -445,14 +442,13 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             volume: 0,
             paused: false,
             standby_ready: false,
+            standby_seeking0: false,
             preroll_started: false,
-            stb_warmed: false,
-            stb_pause_pos: 0.0,
             reset_at: None,
             last_frame_at: Instant::now(),
             last_pts: -1,
         };
-        const PREROLL_SECS: f64 = 0.045;
+        const PREROLL_SECS: f64 = 0.017;
 
         loop {
             while let Ok(cmd) = rx.try_recv() {
@@ -488,30 +484,31 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                     s.reset_at = None;
                     if let Some(stb) = &s.standby {
                         let _ = stb.SetCurrentTime(0.0);
-                        let _ = stb.Play();
+                        s.standby_seeking0 = true;
                     }
                 }
             }
 
-            // Precalentar el segundo motor: esperar a que REALMENTE tenga datos de video decodificados (ReadyState >= 3)
-            // Nota: OnVideoStreamTick() devuelve S_FALSE como Ok(0) en windows-rs, por eso hay que verificar ReadyState y GetCurrentTime > 0
+            // Precalentar el segundo motor y fijarlo en el fotograma 0 exacto (0.000s) mientras está en pausa
             if !s.is_still && !s.standby_ready && s.reset_at.is_none() && !s.paused {
                 if let Some(stb) = &s.standby {
-                    let cur = stb.GetCurrentTime();
-                    if !stb.IsSeeking().as_bool()
+                    if s.standby_seeking0 {
+                        if !stb.IsSeeking().as_bool() && stb.GetReadyState() >= 3 {
+                            s.standby_ready = true;
+                            s.standby_seeking0 = false;
+                        }
+                    } else if !stb.IsSeeking().as_bool()
                         && stb.HasVideo().as_bool()
                         && stb.GetReadyState() >= 3
-                        && cur > 0.0
-                        && cur < 0.5
                     {
                         let _ = stb.Pause();
-                        s.stb_pause_pos = stb.GetCurrentTime();
-                        s.standby_ready = true;
+                        let _ = stb.SetCurrentTime(0.0);
+                        s.standby_seeking0 = true;
                     }
                 }
             }
 
-            // Relevo directo sin crossfade: pre-arranca el motor en espera y cambia al instante sin seek en el corte
+            // Relevo directo sin saltar fotogramas: pre-arranca 1 fotograma antes del final desde 0.000s exacto
             if !s.is_still {
                 if let (Some(act), Some(stb)) = (&s.active, &s.standby) {
                     let dur = act.GetDuration();
@@ -522,14 +519,10 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                             let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
                             let _ = stb.Play();
                             s.preroll_started = true;
-                            s.stb_warmed = false;
-                        }
-                        if s.preroll_started && !s.stb_warmed && stb.GetCurrentTime() > s.stb_pause_pos + 0.005 {
-                            s.stb_warmed = true;
                         }
                         let video_stalled_near_end =
-                            rem <= 0.16 && s.last_frame_at.elapsed() >= Duration::from_millis(45) && s.stb_warmed;
-                        if act.IsEnded().as_bool() || rem <= 0.016 || video_stalled_near_end {
+                            rem <= 0.06 && s.last_frame_at.elapsed() >= Duration::from_millis(24);
+                        if act.IsEnded().as_bool() || rem <= 0.004 || video_stalled_near_end {
                             let _ = act.Pause();
                             let _ = act.SetMuted(true);
                             let _ = act.SetVolume(0.0);
@@ -541,9 +534,8 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                             }
                             std::mem::swap(&mut s.active, &mut s.standby);
                             s.standby_ready = false;
+                            s.standby_seeking0 = false;
                             s.preroll_started = false;
-                            s.stb_warmed = false;
-                            s.stb_pause_pos = 0.0;
                             s.reset_at = Some(Instant::now() + Duration::from_millis(300));
                             s.last_frame_at = Instant::now();
                             s.last_pts = -1;
