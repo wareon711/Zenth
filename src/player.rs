@@ -203,43 +203,44 @@ unsafe fn create_engine(gpu: &Gpu, url: &str, speed: u32, volume: u32, autoplay:
     Some(engine)
 }
 
-unsafe fn calc_rects(engine: &IMFMediaEngine, sw: i32, sh: i32, fit: u8) -> (MFVideoNormalizedRect, RECT) {
+unsafe fn calc_rects(engine: &IMFMediaEngine, sw: i32, sh: i32, fit: u8) -> Option<(MFVideoNormalizedRect, RECT)> {
     let (mut vw, mut vh) = (0u32, 0u32);
     let _ = engine.GetNativeVideoSize(Some(&mut vw), Some(&mut vh));
+    if vw == 0 || vh == 0 || sw <= 0 || sh <= 0 {
+        return None;
+    }
     let mut src = MFVideoNormalizedRect { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 };
     let mut dst = RECT { left: 0, top: 0, right: sw, bottom: sh };
-    if vw > 0 && vh > 0 && sw > 0 && sh > 0 {
-        let va = vw as f32 / vh as f32;
-        let sa = sw as f32 / sh as f32;
-        match fit {
-            0 => {
-                if va > sa {
-                    let keep = sa / va;
-                    let pad = (1.0 - keep) * 0.5;
-                    src.left = pad;
-                    src.right = 1.0 - pad;
-                } else if sa > va {
-                    let keep = va / sa;
-                    let pad = (1.0 - keep) * 0.5;
-                    src.top = pad;
-                    src.bottom = 1.0 - pad;
-                }
+    let va = vw as f32 / vh as f32;
+    let sa = sw as f32 / sh as f32;
+    match fit {
+        0 => {
+            if va > sa {
+                let keep = sa / va;
+                let pad = (1.0 - keep) * 0.5;
+                src.left = pad;
+                src.right = 1.0 - pad;
+            } else if sa > va {
+                let keep = va / sa;
+                let pad = (1.0 - keep) * 0.5;
+                src.top = pad;
+                src.bottom = 1.0 - pad;
             }
-            1 => {
-                if va > sa {
-                    let h = (sw as f32 / va) as i32;
-                    dst.top = (sh - h) / 2;
-                    dst.bottom = dst.top + h;
-                } else {
-                    let w = (sh as f32 * va) as i32;
-                    dst.left = (sw - w) / 2;
-                    dst.right = dst.left + w;
-                }
-            }
-            _ => {}
         }
+        1 => {
+            if va > sa {
+                let h = (sw as f32 / va) as i32;
+                dst.top = (sh - h) / 2;
+                dst.bottom = dst.top + h;
+            } else {
+                let w = (sh as f32 * va) as i32;
+                dst.left = (sw - w) / 2;
+                dst.right = dst.left + w;
+            }
+        }
+        _ => {}
     }
-    (src, dst)
+    Some((src, dst))
 }
 
 fn shutdown_engine(e: &mut Option<IMFMediaEngine>) {
@@ -411,24 +412,42 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             }
 
             if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
+                // Reinicio anticipado antes de EOF para evitar el flush/parpadeo interno de Media Foundation
+                if !s.is_still && !eng.IsSeeking().as_bool() {
+                    let dur = eng.GetDuration();
+                    let cur = eng.GetCurrentTime();
+                    if dur.is_finite() && dur > 1.2 && cur >= dur - 0.06 {
+                        let _ = eng.SetCurrentTime(0.0);
+                        std::thread::sleep(Duration::from_millis(8));
+                        continue;
+                    }
+                }
+                if eng.IsSeeking().as_bool() || !eng.HasVideo().as_bool() {
+                    std::thread::sleep(Duration::from_millis(8));
+                    continue;
+                }
                 let pts = eng.OnVideoStreamTick().unwrap_or(-1);
                 if pts >= 0 && pts != s.last_pts {
-                    s.last_pts = pts;
-                    if let Ok(back) = swap.GetBuffer::<ID3D11Texture2D>(0) {
-                        let (src, dst) = calc_rects(eng, s.sw, s.sh, s.fit);
+                    if let (Some((src, dst)), Ok(back)) = (
+                        calc_rects(eng, s.sw, s.sh, s.fit),
+                        swap.GetBuffer::<ID3D11Texture2D>(0),
+                    ) {
                         let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
-                        let _ = eng.TransferVideoFrame(&back, Some(&src), &dst, Some(&bg));
-                        let _ = swap.Present(1, DXGI_PRESENT(0));
-                        s.frames_drawn = s.frames_drawn.wrapping_add(1);
-                        if s.frames_drawn == 45 || (s.frames_drawn > 0 && s.frames_drawn % 1800 == 0) {
-                            trim_process(&s.gpu);
-                        }
-                        if s.is_still {
-                            shutdown_engine(&mut s.active);
-                            trim_process(&s.gpu);
-                        } else if s.paused {
-                            let _ = eng.Pause();
-                            trim_process(&s.gpu);
+                        // Solo presentar si TransferVideoFrame tuvo éxito (evita fotogramas negros/artefactos)
+                        if eng.TransferVideoFrame(&back, Some(&src), &dst, Some(&bg)).is_ok() {
+                            s.last_pts = pts;
+                            let _ = swap.Present(1, DXGI_PRESENT(0));
+                            s.frames_drawn = s.frames_drawn.wrapping_add(1);
+                            if s.frames_drawn == 45 || (s.frames_drawn > 0 && s.frames_drawn % 1800 == 0) {
+                                trim_process(&s.gpu);
+                            }
+                            if s.is_still {
+                                shutdown_engine(&mut s.active);
+                                trim_process(&s.gpu);
+                            } else if s.paused {
+                                let _ = eng.Pause();
+                                trim_process(&s.gpu);
+                            }
                         }
                     }
                 } else {
