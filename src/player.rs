@@ -236,8 +236,8 @@ unsafe fn draw_blend(gpu: &Gpu, b: &Blender, back: &ID3D11Texture2D, sw: i32, sh
         return;
     }
     let Some(rtv) = rtv else { return };
-    // Curva smoothstep para que el fundido sea completamente imperceptible
-    let s_alpha = alpha * alpha * (3.0 - 2.0 * alpha);
+    // Curva smootherstep (C2 continua) para una transición completamente imperceptible
+    let s_alpha = alpha * alpha * alpha * (alpha * (alpha * 6.0 - 15.0) + 10.0);
     let data = [s_alpha, 0.0f32, 0.0, 0.0];
     gpu.ctx.UpdateSubresource(&b.cb, 0, None, data.as_ptr() as *const _, 0, 0);
 
@@ -452,6 +452,7 @@ struct RenderState {
     speed: u32,
     volume: u32,
     paused: bool,
+    warming: bool,
     blending: bool,
     blend_start: Instant,
     last_pts: i64,
@@ -469,6 +470,7 @@ impl RenderState {
                 self.speed = speed;
                 self.volume = volume;
                 self.paused = false;
+                self.warming = false;
                 self.blending = false;
                 self.last_pts = -1;
                 self.saved_pos = 0.0;
@@ -476,8 +478,14 @@ impl RenderState {
                 if self.sc.is_none() {
                     self.sc = create_swapchain(&self.gpu.device, wall, sw, sh);
                 }
+                if !self.is_still && self.blender.is_none() {
+                    self.blender = create_blender(&self.gpu.device, sw, sh);
+                }
                 self.last_url = format!("file:///{}", path.to_string_lossy().replace('\\', "/"));
                 self.active = create_engine(&self.gpu, &self.last_url, speed, volume, true);
+                if !self.is_still {
+                    self.standby = create_engine(&self.gpu, &self.last_url, speed, volume, false);
+                }
             }
             Cmd::Pause(p) => {
                 self.paused = p;
@@ -488,11 +496,16 @@ impl RenderState {
                     if let Some(eng) = &self.active {
                         let _ = eng.Pause();
                     }
-                    shutdown_engine(&mut self.standby);
+                    if let Some(eng) = &self.standby {
+                        let _ = eng.Pause();
+                    }
+                    self.warming = false;
                     self.blending = false;
-                    self.blender = None;
                     trim_process(&self.gpu);
                 } else if !self.is_still {
+                    if self.blender.is_none() {
+                        self.blender = create_blender(&self.gpu.device, self.sw, self.sh);
+                    }
                     if let Some(eng) = &self.active {
                         let _ = eng.Play();
                     } else if !self.last_url.is_empty() {
@@ -503,6 +516,9 @@ impl RenderState {
                             }
                         }
                         self.active = eng;
+                    }
+                    if self.standby.is_none() && !self.last_url.is_empty() {
+                        self.standby = create_engine(&self.gpu, &self.last_url, self.speed, self.volume, false);
                     }
                 }
             }
@@ -526,6 +542,7 @@ impl RenderState {
                 self.sc = None;
                 self.blender = None;
                 self.paused = true;
+                self.warming = false;
                 self.blending = false;
                 trim_process(&self.gpu);
             }
@@ -558,12 +575,12 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             speed: 100,
             volume: 0,
             paused: false,
+            warming: false,
             blending: false,
             blend_start: Instant::now(),
             last_pts: -1,
         };
-        const FADE_SECS: f32 = 0.50;
-        const PRELOAD_SECS: f64 = 1.35;
+        const FADE_SECS: f32 = 0.80;
 
         loop {
             while let Ok(cmd) = rx.try_recv() {
@@ -594,29 +611,28 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                 continue;
             }
 
-            // Crossfade bajo demanda: precargar standby solo 1.35s antes del final para video 100% continuo sin duplicar RAM
+            // Pre-arrancar standby justo antes del fundido sin bloquear nunca render_thread
             if !s.is_still && !s.blending {
-                if let Some(act) = &s.active {
+                if let (Some(act), Some(stb)) = (&s.active, &s.standby) {
                     let dur = act.GetDuration();
                     let cur = act.GetCurrentTime();
                     if dur.is_finite() && dur > 2.2 {
+                        let fade_d = (FADE_SECS as f64).min(dur * 0.25);
                         let rem = dur - cur;
-                        if rem <= PRELOAD_SECS && s.standby.is_none() && !s.last_url.is_empty() {
-                            if s.blender.is_none() {
-                                s.blender = create_blender(&s.gpu.device, s.sw, s.sh);
-                            }
-                            s.standby = create_engine(&s.gpu, &s.last_url, s.speed, s.volume, false);
+                        if !s.warming && rem <= fade_d + 0.12 {
+                            let _ = stb.SetCurrentTime(0.0);
+                            let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
+                            let _ = stb.SetMuted(s.volume == 0);
+                            let _ = stb.SetVolume(0.0);
+                            let _ = stb.Play();
+                            s.warming = true;
                         }
-                        if rem <= (FADE_SECS as f64 + 0.08) {
-                            if let Some(stb) = &s.standby {
-                                if stb.GetReadyState() >= 2 {
-                                    let _ = stb.SetMuted(s.volume == 0);
-                                    let _ = stb.SetVolume(s.volume as f64 / 100.0);
-                                    let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
-                                    let _ = stb.Play();
-                                    s.blending = true;
-                                    s.blend_start = Instant::now();
-                                }
+                        if s.warming {
+                            let stb_ready = stb.OnVideoStreamTick().unwrap_or(-1) >= 0;
+                            if stb_ready || rem <= fade_d {
+                                s.warming = false;
+                                s.blending = true;
+                                s.blend_start = Instant::now();
                             }
                         }
                     }
@@ -629,6 +645,11 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                 if let (Some(act), Some(stb), Some(swap), Some(b)) =
                     (&s.active, &s.standby, &s.sc, &s.blender)
                 {
+                    if s.volume > 0 {
+                        let base_v = s.volume as f64 / 100.0;
+                        let _ = act.SetVolume(base_v * (1.0 - alpha as f64));
+                        let _ = stb.SetVolume(base_v * (alpha as f64));
+                    }
                     let _ = act.OnVideoStreamTick();
                     let _ = stb.OnVideoStreamTick();
                     if let (Some((src_a, dst_a)), Some((src_b, dst_b)), Ok(back)) = (
@@ -646,10 +667,19 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                     }
                 }
                 if alpha >= 1.0 {
+                    if let Some(act) = &s.active {
+                        let _ = act.SetMuted(true);
+                        let _ = act.SetVolume(0.0);
+                        let _ = act.Pause();
+                        let _ = act.SetCurrentTime(0.0);
+                    }
+                    if let Some(stb) = &s.standby {
+                        let _ = stb.SetMuted(s.volume == 0);
+                        let _ = stb.SetVolume(s.volume as f64 / 100.0);
+                    }
                     std::mem::swap(&mut s.active, &mut s.standby);
-                    // Liberar inmediatamente el decodificador anterior para mantener consumo bajo
-                    shutdown_engine(&mut s.standby);
                     s.blending = false;
+                    s.warming = false;
                     s.last_pts = -1;
                 }
             } else if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
