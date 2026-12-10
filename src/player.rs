@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use windows::core::{implement, BSTR, Interface, PCSTR};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
@@ -348,7 +348,7 @@ unsafe fn create_engine(gpu: &Gpu, url: &str, speed: u32, volume: u32, autoplay:
     attrs.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify).ok()?;
 
     let engine = factory.CreateInstance(0, &attrs).ok()?;
-    let _ = engine.SetLoop(true);
+    let _ = engine.SetLoop(false);
     let _ = engine.SetAutoPlay(autoplay);
     let _ = engine.SetPlaybackRate(speed as f64 / 100.0);
     if autoplay {
@@ -454,7 +454,8 @@ struct RenderState {
     paused: bool,
     warming: bool,
     blending: bool,
-    blend_start: Instant,
+    fade_start_pos: f64,
+    fade_end_pos: f64,
     last_pts: i64,
 }
 
@@ -577,10 +578,12 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             paused: false,
             warming: false,
             blending: false,
-            blend_start: Instant::now(),
+            fade_start_pos: 0.0,
+            fade_end_pos: 1.0,
             last_pts: -1,
         };
-        const FADE_SECS: f32 = 0.80;
+        const FADE_SECS: f64 = 1.25;
+        const EOF_MARGIN: f64 = 0.12;
 
         loop {
             while let Ok(cmd) = rx.try_recv() {
@@ -611,40 +614,49 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                 continue;
             }
 
-            // Pre-arrancar standby justo antes del fundido sin bloquear nunca render_thread
+            // Pre-arrancar standby con margen antes de EOF, sincronizando alpha al reloj real del video
             if !s.is_still && !s.blending {
                 if let (Some(act), Some(stb)) = (&s.active, &s.standby) {
                     let dur = act.GetDuration();
                     let cur = act.GetCurrentTime();
-                    if dur.is_finite() && dur > 2.2 {
-                        let fade_d = (FADE_SECS as f64).min(dur * 0.25);
-                        let rem = dur - cur;
-                        if !s.warming && rem <= fade_d + 0.12 {
-                            let _ = stb.SetCurrentTime(0.0);
+                    if dur.is_finite() && dur > 1.8 {
+                        let fade_d = FADE_SECS.min((dur - EOF_MARGIN) * 0.30).max(0.35);
+                        let end_pos = (dur - EOF_MARGIN).max(fade_d + 0.1);
+                        let start_pos = (end_pos - fade_d).max(0.0);
+                        if !s.warming && cur >= (start_pos - 0.18).max(0.0) {
                             let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
                             let _ = stb.SetMuted(s.volume == 0);
                             let _ = stb.SetVolume(0.0);
                             let _ = stb.Play();
                             s.warming = true;
                         }
-                        if s.warming {
+                        if s.warming && cur >= start_pos {
                             let stb_ready = stb.OnVideoStreamTick().unwrap_or(-1) >= 0;
-                            if stb_ready || rem <= fade_d {
+                            if stb_ready || cur >= start_pos + 0.08 {
                                 s.warming = false;
                                 s.blending = true;
-                                s.blend_start = Instant::now();
+                                s.fade_start_pos = cur;
+                                s.fade_end_pos = end_pos;
                             }
                         }
+                    } else if act.IsEnded().as_bool() {
+                        let _ = act.SetCurrentTime(0.0);
+                        let _ = act.Play();
                     }
                 }
             }
 
             if s.blending {
-                let elapsed = s.blend_start.elapsed().as_secs_f32();
-                let alpha = (elapsed / FADE_SECS).clamp(0.0, 1.0);
                 if let (Some(act), Some(stb), Some(swap), Some(b)) =
                     (&s.active, &s.standby, &s.sc, &s.blender)
                 {
+                    let cur = act.GetCurrentTime();
+                    let span = (s.fade_end_pos - s.fade_start_pos).max(0.20);
+                    let alpha = if act.IsEnded().as_bool() {
+                        1.0f32
+                    } else {
+                        ((cur - s.fade_start_pos) / span).clamp(0.0, 1.0) as f32
+                    };
                     if s.volume > 0 {
                         let base_v = s.volume as f64 / 100.0;
                         let _ = act.SetVolume(base_v * (1.0 - alpha as f64));
@@ -665,22 +677,20 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                             let _ = swap.Present(1, DXGI_PRESENT(0));
                         }
                     }
-                }
-                if alpha >= 1.0 {
-                    if let Some(act) = &s.active {
+                    if alpha >= 1.0 {
                         let _ = act.SetMuted(true);
                         let _ = act.SetVolume(0.0);
                         let _ = act.Pause();
                         let _ = act.SetCurrentTime(0.0);
-                    }
-                    if let Some(stb) = &s.standby {
                         let _ = stb.SetMuted(s.volume == 0);
                         let _ = stb.SetVolume(s.volume as f64 / 100.0);
+                        std::mem::swap(&mut s.active, &mut s.standby);
+                        s.blending = false;
+                        s.warming = false;
+                        s.last_pts = -1;
                     }
-                    std::mem::swap(&mut s.active, &mut s.standby);
+                } else {
                     s.blending = false;
-                    s.warming = false;
-                    s.last_pts = -1;
                 }
             } else if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
                 let pts = eng.OnVideoStreamTick().unwrap_or(-1);
