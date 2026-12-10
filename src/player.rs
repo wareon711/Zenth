@@ -3,7 +3,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::OnceLock;
 use std::time::Duration;
 use windows::core::{implement, BSTR, Interface};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, RECT, S_OK};
 use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0,
     D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
@@ -31,7 +31,7 @@ use windows::Win32::Media::MediaFoundation::{
     IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, IMFDXGIDeviceManager, MFARGB,
     MFCreateAttributes, MFCreateDXGIDeviceManager, MFStartup, MFVideoNormalizedRect,
     MFSTARTUP_NOSOCKET, MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_DXGI_MANAGER,
-    MF_MEDIA_ENGINE_REAL_TIME_MODE, MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, MF_VERSION,
+    MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, MF_VERSION,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
@@ -201,7 +201,7 @@ unsafe fn create_engine(gpu: &Gpu, url: &str, speed: u32, volume: u32, autoplay:
     let notify: IMFMediaEngineNotify = Notify.into();
     attrs.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify).ok()?;
 
-    let engine = factory.CreateInstance(MF_MEDIA_ENGINE_REAL_TIME_MODE.0 as u32, &attrs).ok()?;
+    let engine = factory.CreateInstance(0, &attrs).ok()?;
     let _ = engine.SetLoop(true);
     let _ = engine.SetAutoPlay(autoplay);
     let _ = engine.SetPlaybackRate(speed as f64 / 100.0);
@@ -259,6 +259,18 @@ unsafe fn calc_rects(engine: &IMFMediaEngine, sw: i32, sh: i32, fit: u8) -> Opti
         _ => {}
     }
     Some((src, dst))
+}
+
+#[inline]
+unsafe fn tick_video(eng: &IMFMediaEngine) -> Option<i64> {
+    let mut pts: i64 = i64::MIN;
+    let hr = (Interface::vtable(eng).OnVideoStreamTick)(Interface::as_raw(eng), &mut pts);
+    // Solo S_OK (0) indica un fotograma nuevo listo; S_FALSE (1) significa NO llamar a TransferVideoFrame
+    if hr == S_OK && pts >= 0 {
+        Some(pts)
+    } else {
+        None
+    }
 }
 
 fn shutdown_engine(e: &mut Option<IMFMediaEngine>) {
@@ -435,18 +447,14 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             }
 
             if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
-                let pts = if eng.GetReadyState() >= 2 {
-                    eng.OnVideoStreamTick().unwrap_or(-1)
-                } else {
-                    -1
-                };
-                if pts >= 0 && pts != s.last_pts {
+                if let Some(pts) = tick_video(eng) {
                     if let (Some((src, dst)), Ok(back)) = (
                         calc_rects(eng, s.sw, s.sh, s.fit),
                         swap.GetBuffer::<ID3D11Texture2D>(0),
                     ) {
                         let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
-                        if eng.TransferVideoFrame(&back, Some(&src), &dst, Some(&bg)).is_ok() {
+                        let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
+                        if eng.TransferVideoFrame(&back, Some(&src), &dst, border).is_ok() {
                             s.last_pts = pts;
                             let _ = swap.Present(1, DXGI_PRESENT(0));
                             if s.is_still {
