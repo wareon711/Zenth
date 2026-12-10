@@ -843,7 +843,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                                 trim_process(&s.gpu);
                             } else {
                                 s.trim_frames = s.trim_frames.saturating_add(1);
-                                if s.trim_frames == 1 || s.trim_frames == 120 {
+                                if s.trim_frames == 1 || s.trim_frames == 60 || s.trim_frames % 180 == 0 {
                                     trim_process(&s.gpu);
                                 }
                             }
