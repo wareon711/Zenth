@@ -22,15 +22,10 @@ use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
 };
 use windows::Win32::Graphics::Dxgi::{
-    IDXGIDevice, IDXGIDevice1, IDXGIDevice3, IDXGIFactory2, IDXGISwapChain1, DXGI_PRESENT,
-    DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
+    IDXGIDevice, IDXGIDevice3, IDXGIFactory2, IDXGISwapChain1, DXGI_MWA_NO_ALT_ENTER,
+    DXGI_MWA_NO_WINDOW_CHANGES, DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
+    DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
-
-#[link(name = "winmm")]
-extern "system" {
-    fn timeBeginPeriod(uPeriod: u32) -> u32;
-    fn timeEndPeriod(uPeriod: u32) -> u32;
-}
 use windows::Win32::Media::MediaFoundation::{
     CLSID_MFMediaEngineClassFactory, IMFMediaEngine, IMFMediaEngineClassFactory,
     IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, IMFDXGIDeviceManager, MFARGB,
@@ -356,9 +351,6 @@ unsafe fn create_gpu() -> Option<Gpu> {
     if let Ok(mt) = device.cast::<ID3D11Multithread>() {
         let _ = mt.SetMultithreadProtected(true);
     }
-    if let Ok(dxgi) = device.cast::<IDXGIDevice1>() {
-        let _ = dxgi.SetMaximumFrameLatency(1);
-    }
     let mut token = 0u32;
     let mut mgr: Option<IMFDXGIDeviceManager> = None;
     MFCreateDXGIDeviceManager(&mut token, &mut mgr).ok()?;
@@ -378,15 +370,20 @@ unsafe fn create_swapchain(device: &ID3D11Device, wall: isize, sw: i32, sh: i32)
         Stereo: false.into(),
         SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-        BufferCount: 3,
-        Scaling: Default::default(),
-        SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+        BufferCount: 2,
+        Scaling: DXGI_SCALING_STRETCH,
+        SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
         AlphaMode: DXGI_ALPHA_MODE_IGNORE,
         Flags: 0,
     };
-    factory
+    let sc = factory
         .CreateSwapChainForHwnd(device, HWND(wall as _), &desc, None, None)
-        .ok()
+        .ok()?;
+    let _ = factory.MakeWindowAssociation(
+        HWND(wall as _),
+        DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES,
+    );
+    Some(sc)
 }
 
 unsafe fn create_engine(gpu: &Gpu, url: &str, speed: u32, volume: u32, autoplay: bool) -> Option<IMFMediaEngine> {
@@ -463,11 +460,11 @@ unsafe fn calc_rects(engine: &IMFMediaEngine, sw: i32, sh: i32, fit: u8) -> Opti
 }
 
 #[inline]
-unsafe fn tick_video(eng: &IMFMediaEngine) -> Option<i64> {
+unsafe fn tick_video(eng: &IMFMediaEngine, last_pts: i64) -> Option<i64> {
     let mut pts: i64 = i64::MIN;
     let hr = (Interface::vtable(eng).OnVideoStreamTick)(Interface::as_raw(eng), &mut pts);
-    // Solo S_OK (0) indica un fotograma nuevo listo; S_FALSE (1) significa NO llamar a TransferVideoFrame
-    if hr == S_OK && pts >= 0 {
+    // StarPaper: comprobar S_OK Y que pts cambie respecto al último frame (evita duplicados y tirones en GPU)
+    if hr == S_OK && pts != last_pts {
         Some(pts)
     } else {
         None
@@ -642,7 +639,6 @@ impl RenderState {
 
 fn render_thread(rx: mpsc::Receiver<Cmd>) {
     unsafe {
-        timeBeginPeriod(1);
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let _ = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
         windows_sys::Win32::System::Threading::SetThreadPriority(
@@ -651,7 +647,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
         );
 
         let Some(gpu) = create_gpu() else {
-            timeEndPeriod(1);
             return;
         };
         let mut s = RenderState {
@@ -722,7 +717,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                     if !s.wrapped_pos_seen && cur + 0.35 < s.bridge_peak_cur {
                         s.wrapped_pos_seen = true;
                     }
-                    if let Some(pts) = tick_video(eng) {
+                    if let Some(pts) = tick_video(eng, s.last_pts) {
                         s.last_pts = pts;
                         if let Some((src, dst)) = calc_rects(eng, s.sw, s.sh, s.fit) {
                             let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
@@ -741,8 +736,8 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
 
                     let elapsed = s.bridge_start.elapsed().as_secs_f64();
                     let b_secs = s.bridge_dur;
-                    let handoff_done = s.handoff_start.map(|h| h.elapsed().as_secs_f64() >= 0.06).unwrap_or(false);
-                    if elapsed > 0.65 || (s.loop_wrapped && elapsed >= b_secs && handoff_done) {
+                    let handoff_done = s.handoff_start.map(|h| h.elapsed().as_secs_f64() >= 0.05).unwrap_or(false);
+                    if elapsed > 0.60 || (s.loop_wrapped && elapsed >= b_secs && handoff_done) {
                         s.bridging = false;
                         s.loop_wrapped = false;
                         s.wrapped_pos_seen = false;
@@ -752,14 +747,19 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
 
                     let alpha = if let Some(h) = s.handoff_start {
                         if elapsed >= b_secs {
-                            (1.0 - (h.elapsed().as_secs_f64() / 0.06)).clamp(0.0, 1.0) as f32
+                            (1.0 - (h.elapsed().as_secs_f64() / 0.05)).clamp(0.0, 1.0) as f32
                         } else {
                             (elapsed / b_secs).clamp(0.0, 1.0) as f32
                         }
                     } else {
                         (elapsed / b_secs).clamp(0.0, 1.0) as f32
                     };
-                    let ring_t = (elapsed - b_secs).max(0.0) * rate;
+                    // Sincronizar ring_t con cur tras la vuelta para jamás retroceder ni temblar
+                    let ring_t = if s.loop_wrapped {
+                        cur.clamp(0.0, 0.35)
+                    } else {
+                        ((elapsed - b_secs).clamp(0.0, 0.05)) * rate
+                    };
                     if let (Some(srv_cache), Ok(back)) = (
                         cache_srv_at(&s.cache, ring_t),
                         swap.GetBuffer::<ID3D11Texture2D>(0),
@@ -767,7 +767,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         draw_mix(&s.gpu, b, &b.srv_live, srv_cache, &back, s.sw, s.sh, alpha);
                         let _ = swap.Present(1, DXGI_PRESENT(0));
                     } else {
-                        std::thread::sleep(Duration::from_millis(1));
+                        std::thread::sleep(Duration::from_millis(3));
                     }
                     continue;
                 } else {
@@ -776,7 +776,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             }
 
             if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
-                if let Some(pts) = tick_video(eng) {
+                if let Some(pts) = tick_video(eng, s.last_pts) {
                     if let (Some((src, dst)), Ok(back)) = (
                         calc_rects(eng, s.sw, s.sh, s.fit),
                         swap.GetBuffer::<ID3D11Texture2D>(0),
@@ -850,11 +850,10 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         }
                     }
                 } else {
-                    std::thread::sleep(Duration::from_millis(1));
+                    std::thread::sleep(Duration::from_millis(3));
                 }
             }
         }
         shutdown_engine(&mut s.active);
-        timeEndPeriod(1);
     }
 }

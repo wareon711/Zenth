@@ -371,7 +371,14 @@ unsafe fn find_parent() -> HWND {
         return null_mut();
     }
     let mut res: usize = 0;
-    SendMessageTimeoutW(progman, 0x052C, 0xD, 1, SMTO_NORMAL, 600, &mut res);
+    SendMessageTimeoutW(progman, 0x052C, 0xD, 1, SMTO_NORMAL, 1000, &mut res);
+    // Win11 24H2 / raised desktop: si Progman tiene WS_EX_NOREDIRECTIONBITMAP (0x00200000), WorkerW es hijo directo
+    if (GetWindowLongPtrW(progman, GWL_EXSTYLE) as u32 & 0x0020_0000) != 0 {
+        let w = FindWindowExW(progman, null_mut(), w("WorkerW").as_ptr(), null());
+        if !w.is_null() {
+            return w;
+        }
+    }
     let mut worker: HWND = null_mut();
     EnumWindows(Some(enum_cb), &mut worker as *mut HWND as LPARAM);
     if worker.is_null() {
