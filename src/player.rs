@@ -308,6 +308,7 @@ struct RenderState {
     standby_ready: bool,
     preroll_started: bool,
     stb_warmed: bool,
+    stb_pause_pos: f64,
     reset_at: Option<Instant>,
     last_frame_at: Instant,
     last_pts: i64,
@@ -328,6 +329,7 @@ impl RenderState {
                 self.standby_ready = false;
                 self.preroll_started = false;
                 self.stb_warmed = false;
+                self.stb_pause_pos = 0.0;
                 self.reset_at = None;
                 self.last_frame_at = Instant::now();
                 self.last_pts = -1;
@@ -406,6 +408,7 @@ impl RenderState {
                 self.standby_ready = false;
                 self.preroll_started = false;
                 self.stb_warmed = false;
+                self.stb_pause_pos = 0.0;
                 self.reset_at = None;
                 trim_process(&self.gpu);
             }
@@ -444,11 +447,12 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             standby_ready: false,
             preroll_started: false,
             stb_warmed: false,
+            stb_pause_pos: 0.0,
             reset_at: None,
             last_frame_at: Instant::now(),
             last_pts: -1,
         };
-        const PREROLL_SECS: f64 = 0.080;
+        const PREROLL_SECS: f64 = 0.045;
 
         loop {
             while let Ok(cmd) = rx.try_recv() {
@@ -489,14 +493,19 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                 }
             }
 
-            // Precalentar el segundo motor: decodifica el fotograma 0 en silencio y se pausa ahí
+            // Precalentar el segundo motor: esperar a que REALMENTE tenga datos de video decodificados (ReadyState >= 3)
+            // Nota: OnVideoStreamTick() devuelve S_FALSE como Ok(0) en windows-rs, por eso hay que verificar ReadyState y GetCurrentTime > 0
             if !s.is_still && !s.standby_ready && s.reset_at.is_none() && !s.paused {
                 if let Some(stb) = &s.standby {
+                    let cur = stb.GetCurrentTime();
                     if !stb.IsSeeking().as_bool()
-                        && stb.GetCurrentTime() < 0.5
-                        && stb.OnVideoStreamTick().unwrap_or(-1) >= 0
+                        && stb.HasVideo().as_bool()
+                        && stb.GetReadyState() >= 3
+                        && cur > 0.0
+                        && cur < 0.5
                     {
                         let _ = stb.Pause();
+                        s.stb_pause_pos = stb.GetCurrentTime();
                         s.standby_ready = true;
                     }
                 }
@@ -515,7 +524,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                             s.preroll_started = true;
                             s.stb_warmed = false;
                         }
-                        if s.preroll_started && !s.stb_warmed && stb.OnVideoStreamTick().unwrap_or(-1) >= 0 {
+                        if s.preroll_started && !s.stb_warmed && stb.GetCurrentTime() > s.stb_pause_pos + 0.005 {
                             s.stb_warmed = true;
                         }
                         let video_stalled_near_end =
@@ -534,6 +543,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                             s.standby_ready = false;
                             s.preroll_started = false;
                             s.stb_warmed = false;
+                            s.stb_pause_pos = 0.0;
                             s.reset_at = Some(Instant::now() + Duration::from_millis(300));
                             s.last_frame_at = Instant::now();
                             s.last_pts = -1;
@@ -546,7 +556,11 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             }
 
             if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
-                let pts = eng.OnVideoStreamTick().unwrap_or(-1);
+                let pts = if eng.GetReadyState() >= 2 {
+                    eng.OnVideoStreamTick().unwrap_or(-1)
+                } else {
+                    -1
+                };
                 if pts >= 0 && pts != s.last_pts {
                     if let (Some((src, dst)), Ok(back)) = (
                         calc_rects(eng, s.sw, s.sh, s.fit),
