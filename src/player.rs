@@ -298,6 +298,7 @@ struct RenderState {
     volume: u32,
     paused: bool,
     warming: bool,
+    standby_ready: bool,
     last_pts: i64,
 }
 
@@ -314,6 +315,7 @@ impl RenderState {
                 self.volume = volume;
                 self.paused = false;
                 self.warming = false;
+                self.standby_ready = false;
                 self.last_pts = -1;
                 self.saved_pos = 0.0;
                 self.is_still = is_still_ext(&path);
@@ -323,7 +325,8 @@ impl RenderState {
                 self.last_url = format!("file:///{}", path.to_string_lossy().replace('\\', "/"));
                 self.active = create_engine(&self.gpu, &self.last_url, speed, volume, true);
                 if !self.is_still {
-                    self.standby = create_engine(&self.gpu, &self.last_url, speed, volume, false);
+                    // Segundo motor silenciado: decodifica el fotograma 0 y se pausa listo para el empalme
+                    self.standby = create_engine(&self.gpu, &self.last_url, speed, 0, true);
                 }
             }
             Cmd::Pause(p) => {
@@ -353,7 +356,12 @@ impl RenderState {
                         self.active = eng;
                     }
                     if self.standby.is_none() && !self.last_url.is_empty() {
-                        self.standby = create_engine(&self.gpu, &self.last_url, self.speed, self.volume, false);
+                        self.standby = create_engine(&self.gpu, &self.last_url, self.speed, 0, true);
+                        self.standby_ready = false;
+                    } else if !self.standby_ready {
+                        if let Some(eng) = &self.standby {
+                            let _ = eng.Play();
+                        }
                     }
                 }
             }
@@ -408,6 +416,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             volume: 0,
             paused: false,
             warming: false,
+            standby_ready: false,
             last_pts: -1,
         };
 
@@ -439,29 +448,36 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                 continue;
             }
 
-            // Intercambio instantáneo en 1 VSync (0 ms de pausa, 0 transición/disolvencia, 0 parpadeo negro)
+            // Precalentar el segundo motor: decodifica el fotograma 0 en silencio y se pausa ahí (listo, sin seek)
+            if !s.is_still && !s.standby_ready && !s.paused {
+                if let Some(stb) = &s.standby {
+                    if !stb.IsSeeking().as_bool()
+                        && stb.GetCurrentTime() < 0.5
+                        && stb.OnVideoStreamTick().unwrap_or(-1) >= 0
+                    {
+                        let _ = stb.Pause();
+                        s.standby_ready = true;
+                    }
+                }
+            }
+
+            // Empalme sin tirón: el siguiente ciclo ya tiene su primer fotograma decodificado
             if !s.is_still {
                 if let (Some(act), Some(stb)) = (&s.active, &s.standby) {
                     let dur = act.GetDuration();
                     let cur = act.GetCurrentTime();
-                    if dur.is_finite() && dur > 0.6 {
-                        let rem = dur - cur;
-                        if !s.warming && rem <= 0.05 {
-                            let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
-                            let _ = stb.SetMuted(s.volume == 0);
-                            let _ = stb.SetVolume(s.volume as f64 / 100.0);
-                            let _ = stb.Play();
-                            s.warming = true;
-                        }
-                        if s.warming && (rem <= 0.02 || act.IsEnded().as_bool()) {
-                            let _ = act.SetMuted(true);
-                            let _ = act.SetVolume(0.0);
-                            let _ = act.Pause();
-                            let _ = act.SetCurrentTime(0.0);
-                            std::mem::swap(&mut s.active, &mut s.standby);
-                            s.warming = false;
-                            s.last_pts = -1;
-                        }
+                    if dur.is_finite() && dur > 0.6 && s.standby_ready && (dur - cur <= 0.045 || act.IsEnded().as_bool()) {
+                        let _ = stb.SetMuted(s.volume == 0);
+                        let _ = stb.SetVolume(s.volume as f64 / 100.0);
+                        let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
+                        let _ = stb.Play();
+                        let _ = act.SetMuted(true);
+                        let _ = act.SetVolume(0.0);
+                        let _ = act.SetCurrentTime(0.0);
+                        let _ = act.Play();
+                        std::mem::swap(&mut s.active, &mut s.standby);
+                        s.standby_ready = false;
+                        s.last_pts = -1;
                     } else if act.IsEnded().as_bool() {
                         let _ = act.SetCurrentTime(0.0);
                         let _ = act.Play();
