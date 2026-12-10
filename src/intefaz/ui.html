@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Zenth</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/style.css"></head><body>
+<div class="app">
+<aside class="glass">
+ <div class="brand"><div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="zg" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#38d8ff"/><stop offset="1" stop-color="#a878ff"/></linearGradient></defs><path d="M5 6H19L5 18H19" stroke="url(#zg)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><span>Zenth</span><small id="ver-tag" style="font-size:11px;font-weight:600;color:var(--sub);margin-left:auto">v1.3.0</small></div>
+ <nav>
+  <div class="nav-lbl">Fondos</div>
+  <button class="on" data-p="lib"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Biblioteca</button>
+  <button data-p="ws"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a14.5 14.5 0 0 0 0 18M12 3a14.5 14.5 0 0 1 0 18M3 12h18"/></svg>Workshop</button>
+  <div class="nav-lbl">Personalización</div>
+  <button data-p="wg"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Widgets</button>
+  <button data-p="tb"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16h18"/></svg>Barra de tareas</button>
+  <div class="nav-lbl">Herramientas</div>
+  <button data-p="org"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h14"/></svg>Organizar</button>
+  <button data-p="util"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>Utilidades</button>
+  <button data-p="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1.02 1.44 1.09H21a2 2 0 0 1 0 4h-.09c-.65.07-1.18.49-1.51 1z"/></svg>Ajustes</button>
+ </nav>
+ <div style="margin-top:auto">
+  <div class="theme-bar" id="themebar"><button data-th="0">◐ Auto</button><button data-th="1">☀ Claro</button><button data-th="2">☾ Oscuro</button></div>
+  <div class="pill" style="margin-top:0"><div class="dot" id="dot"></div><div id="stat">Cargando…</div></div>
+ </div>
+</aside>
+<main class="glass">
+ <div class="upd-banner" id="upd-banner" hidden>
+  <div class="ub-dot"></div>
+  <div class="ub-txt"><b id="ub-title">Nueva actualización disponible</b><span id="ub-sub">Lista para instalar sin perder tu configuración</span></div>
+  <button class="btn" onclick="goUpdateCenter()">Ver novedades y actualizar</button>
+ </div>
+ <section class="pg on" id="lib">
+  <div class="top"><h1>Biblioteca</h1><span class="cnt-pill" id="lib-cnt">0 fondos</span><div class="sp"></div>
+   <div class="seg" id="lib-filter"><button class="on" data-lf="all">Todos</button><button data-lf="vid">Videos</button><button data-lf="img">Imágenes</button></div>
+   <input type="search" id="q" placeholder="Buscar fondos" aria-label="Buscar fondos">
+   <button class="btn" id="add">Añadir fondos</button>
+   <input type="file" id="file" multiple hidden accept="video/*,image/*">
+  </div>
+  <div class="glass hero" id="hero" hidden>
+   <div class="m" id="hm"></div>
+   <div class="hero-body">
+    <div class="hero-tags"><span class="st-pill" id="hst">Activo</span><span class="st-pill muted" id="hfmt">MP4</span></div>
+    <h2 id="hn"></h2>
+    <p id="hp"></p>
+    <div class="hero-acts">
+     <button class="btn" id="h-pause" onclick="ctrlAct('toggle_pause')">⏸ Pausar</button>
+     <button class="btn sec-btn" onclick="ctrlAct('next')">⏭ Siguiente</button>
+     <button class="btn sec-btn" id="h-mute" onclick="toggleMute()">🔇 Audio</button>
+     <button class="btn sec-btn" id="h-off" onclick="ctrlAct('toggle_off')">⏻ Apagar</button>
+    </div>
+   </div>
+  </div>
+  <div class="grid" id="grid"></div>
+ </section>
+ <section class="pg" id="ws">
+  <div class="top"><h1>Workshop</h1><div class="sp"></div>
+   <input type="search" id="wq" placeholder="Buscar en Workshop" aria-label="Buscar en Workshop">
+   <select class="sel" id="wsort" aria-label="Ordenar">
+    <option value="pop">Más populares</option>
+    <option value="trend">Tendencias</option>
+    <option value="new">Más recientes</option>
+   </select>
+   <button class="btn sec-btn" id="wref">Actualizar</button>
+  </div>
+  <div class="pills" id="wcats"></div>
+  <div class="wbar"><span id="winfo">Explora y descarga fondos animados para tu escritorio</span></div>
+  <div class="grid" id="wgrid"></div>
+  <div class="more-wrap"><button class="btn sec-btn" id="wmore" hidden>Mostrar más</button></div>
+ </section>
+ <section class="pg" id="wg">
+  <div class="top"><h1>Widgets de escritorio</h1><span class="cnt-pill" id="wg-cnt">0 activos</span><div class="sp"></div>
+   <div class="wpills" style="margin:0">
+    <button onclick="applyWgPreset('min')">Minimalista</button>
+    <button onclick="applyWgPreset('prod')">Productividad</button>
+    <button onclick="applyWgPreset('mon')">Monitor Pro</button>
+    <button onclick="applyWgPreset('media')">Multimedia</button>
+    <button onclick="applyWgPreset('off')">Apagar todos</button>
+   </div>
+  </div>
+  <div class="wprev" id="wprev">
+   <div class="bg" id="wprev-bg"></div>
+   <div id="wprev-layer"></div>
+  </div>
+  <div class="wpills" id="wpills"></div>
+   <div class="glass sec" id="weditor">
+    <div class="row"><div class="t"><b id="we-title">Reloj y fecha</b><small id="we-desc">Hora y fecha actual sobre el escritorio</small></div>
+     <div style="display:flex;gap:10px;align-items:center">
+      <button class="btn sec-btn" onclick="resetCurWidget()">Restablecer</button>
+      <label class="sw"><input type="checkbox" data-wf="on"><i></i></label>
+     </div></div>
+    <div class="row wnote-only"><div class="t"><b>Texto personalizado</b><small>Frase o nota para tu escritorio</small></div>
+     <input type="search" data-k="w_note" placeholder="✦ Zenth" style="width:240px"></div>
+    <div class="row"><div class="t"><b>Posición</b><small>Ubicación del widget en la pantalla</small></div>
+     <div class="seg" data-wf="pos"><button data-v="0">Centro</button><button data-v="1">Arr. Izq</button><button data-v="2">Arr. Der</button><button data-v="3">Abj. Izq</button><button data-v="4">Abj. Der</button><button data-v="5">Arriba</button><button data-v="6">Abajo</button></div></div>
+    <div class="row"><div class="t"><b>Tamaño</b><small>Escala del widget</small></div>
+     <div class="sl"><input type="range" min="50" max="250" step="5" data-wf="scale" aria-label="Tamaño del widget"><span></span></div></div>
+    <div class="row"><div class="t"><b>Estilo de tarjeta</b><small>Sin fondo, cristal o borde neón</small></div>
+     <div class="seg" data-wf="style"><button data-v="0">Sin fondo</button><button data-v="1">Cristal oscuro</button><button data-v="2">Cristal claro</button><button data-v="3">Neón</button></div></div>
+   </div>
+   <details class="adv-box">
+    <summary>Opciones avanzadas (color, opacidad, fuente y posición fina)</summary>
+    <div class="sec" style="margin-top:8px">
+     <div class="row wclock-only"><div class="t"><b>Formato 24 horas</b><small>Desactívalo para mostrar AM / PM</small></div>
+      <label class="sw"><input type="checkbox" data-k="w_24h"><i></i></label></div>
+     <div class="row wclock-only"><div class="t"><b>Mostrar segundos</b><small>Actualización cada segundo</small></div>
+      <label class="sw"><input type="checkbox" data-k="w_sec"><i></i></label></div>
+     <div class="row"><div class="t"><b>Tipografía</b><small>Cambia la fuente de este widget</small></div>
+      <div class="seg" data-wf="font"><button data-v="0">Moderno</button><button data-v="1">Impacto</button><button data-v="2">Elegante</button><button data-v="3">Tech</button><button data-v="4">Fino</button></div></div>
+     <div class="row"><div class="t"><b>Color del texto</b><small>Color principal del widget</small></div>
+      <div class="swatches">
+       <button style="background:#ffffff" onclick="setWCol('#ffffff')" title="Blanco"></button>
+       <button style="background:#141418" onclick="setWCol('#141418')" title="Negro"></button>
+       <button style="background:#38bdf8" onclick="setWCol('#38bdf8')" title="Azul"></button>
+       <button style="background:#ff85b3" onclick="setWCol('#ff85b3')" title="Rosa"></button>
+       <button style="background:#4ade80" onclick="setWCol('#4ade80')" title="Verde"></button>
+       <input type="color" data-wf="color" value="#ffffff" aria-label="Color del widget" style="width:36px;height:26px;border:0;background:none;cursor:pointer">
+      </div></div>
+     <div class="row"><div class="t"><b>Color de acento</b><small>Para barras de progreso y detalles</small></div>
+      <div class="swatches">
+       <button style="background:#0a84ff" onclick="setWAcc('#0a84ff')" title="Azul"></button>
+       <button style="background:#cba6f7" onclick="setWAcc('#cba6f7')" title="Lavanda"></button>
+       <button style="background:#ff5555" onclick="setWAcc('#ff5555')" title="Carmesí"></button>
+       <button style="background:#a6e3a1" onclick="setWAcc('#a6e3a1')" title="Menta"></button>
+       <button style="background:#f9e2af" onclick="setWAcc('#f9e2af')" title="Ámbar"></button>
+       <input type="color" data-wf="accent" value="#0a84ff" aria-label="Acento del widget" style="width:36px;height:26px;border:0;background:none;cursor:pointer">
+      </div></div>
+     <div class="row"><div class="t"><b>Opacidad y redondeo</b><small>Transparencia y radio de tarjeta</small></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+       <div class="sl mini"><input type="range" min="25" max="100" step="5" data-wf="alpha" aria-label="Opacidad del widget"><span></span></div>
+       <div class="sl mini"><input type="range" min="0" max="32" step="2" data-wf="radius" aria-label="Radio de bordes"><span></span></div>
+      </div></div>
+     <div class="row"><div class="t"><b>Ajuste fino X / Y</b><small>Mueve el widget píxel a píxel</small></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+       <div class="sl mini"><input type="range" min="-300" max="300" step="5" data-wf="ox" aria-label="Ajuste X"><span></span></div>
+       <div class="sl mini"><input type="range" min="-300" max="300" step="5" data-wf="oy" aria-label="Ajuste Y"><span></span></div>
+      </div></div>
+    </div>
+   </details>
+ </section>
+ <section class="pg" id="tb">
+  <div class="top"><h1>Barra de tareas</h1></div>
+  <div class="wprev" style="max-height:240px">
+   <div class="bg" id="tbprev-bg"></div>
+   <div class="tb" id="wprev-tb" style="height:40px">
+    <div class="tb-apps"><span class="win"></span><span></span><span></span><span></span><span></span></div>
+    <div class="tb-tray" id="wprev-clock">12:00</div>
+   </div>
+  </div>
+  <div class="tb-grid" id="tbpresets">
+   <button onclick="pickTbCard(this,1,'#141824',0,10,0)"><i class="tb-scene" style="background:linear-gradient(135deg,#1e293b,#0f172a)"><span class="tb-bar" style="background:rgba(255,255,255,.06)"><span></span><span></span><span></span></span></i><b>Transparente</b><small>Deja ver el fondo al 100%</small></button>
+   <button onclick="pickTbCard(this,3,'#141824',72,12,0)"><i class="tb-scene" style="background:linear-gradient(135deg,#18181b,#27272a)"><span class="tb-bar" style="background:rgba(20,24,36,.74)"><span></span><span></span><span></span></span></i><b>Obsidiana</b><small>Acrílico oscuro elegante</small></button>
+   <button onclick="pickTbCard(this,3,'#eef3ff',82,12,1)"><i class="tb-scene" style="background:linear-gradient(135deg,#94a3b8,#cbd5e1)"><span class="tb-bar light" style="background:rgba(238,243,255,.84);border-top:1px solid rgba(255,255,255,.9)"><span></span><span></span><span></span></span></i><b>Cristal claro</b><small>Blanco esmerilado</small></button>
+   <button onclick="pickTbCard(this,3,'#0c1e38',76,16,0)"><i class="tb-scene" style="background:linear-gradient(135deg,#0f172a,#1e3a8a)"><span class="tb-bar" style="background:rgba(12,30,56,.78)"><span></span><span></span><span></span></span></i><b>Azul noche</b><small>Acrílico azul profundo</small></button>
+   <button onclick="pickTbCard(this,3,'#1b1026',78,18,1)"><i class="tb-scene" style="background:linear-gradient(135deg,#2e1065,#4c1d95)"><span class="tb-bar" style="background:rgba(27,16,38,.80);border-top:1px solid rgba(255,255,255,.24)"><span></span><span></span><span></span></span></i><b>Neón violeta</b><small>Violeta translúcido</small></button>
+   <button onclick="pickTbCard(this,3,'#0d261c',78,14,1)"><i class="tb-scene" style="background:linear-gradient(135deg,#064e3b,#065f46)"><span class="tb-bar" style="background:rgba(13,38,28,.80);border-top:1px solid rgba(255,255,255,.24)"><span></span><span></span><span></span></span></i><b>Esmeralda</b><small>Verde bosque acrílico</small></button>
+   <button onclick="pickTbCard(this,3,'#2a0e18',78,16,1)"><i class="tb-scene" style="background:linear-gradient(135deg,#4c0519,#881337)"><span class="tb-bar" style="background:rgba(42,14,24,.80);border-top:1px solid rgba(255,255,255,.24)"><span></span><span></span><span></span></span></i><b>Carmesí</b><small>Rojo intenso acrílico</small></button>
+   <button onclick="pickTbCard(this,3,'#1e1e2e',84,14,1)"><i class="tb-scene" style="background:linear-gradient(135deg,#1e1e2e,#313244)"><span class="tb-bar" style="background:rgba(30,30,46,.86);border-top:1px solid rgba(255,255,255,.22)"><span></span><span></span><span></span></span></i><b>Catppuccin</b><small>Oscuro suave moderno</small></button>
+   <button onclick="pickTbCard(this,3,'#2e3440',82,14,1)"><i class="tb-scene" style="background:linear-gradient(135deg,#2e3440,#434c5e)"><span class="tb-bar" style="background:rgba(46,52,64,.84);border-top:1px solid rgba(255,255,255,.22)"><span></span><span></span><span></span></span></i><b>Nordic</b><small>Gris ártico suave</small></button>
+   <button onclick="pickTbCard(this,4,'#09090b',100,10,1)"><i class="tb-scene" style="background:linear-gradient(135deg,#18181b,#09090b)"><span class="tb-bar" style="background:#09090b;border-top:1px solid rgba(255,255,255,.18)"><span></span><span></span><span></span></span></i><b>Negro sólido</b><small>Contraste máximo OLED</small></button>
+   <button onclick="pickTbCard(this,0,'#141824',65,10,1)"><i class="tb-scene" style="background:linear-gradient(135deg,#1f2937,#111827)"><span class="tb-bar" style="background:#1c1d22;border-top:1px solid rgba(255,255,255,.18)"><span></span><span></span><span></span></span></i><b>Windows</b><small>Estilo original del sistema</small></button>
+   <button id="tb-custom-btn" onclick="openTbCustom(this)"><i class="tb-scene" style="background:linear-gradient(135deg,#0a66ff,#7c3aed)"><span class="tb-bar" style="background:rgba(17,24,39,.72);border-top:1px solid #60a5fa"><span></span><span></span><span></span></span></i><b>Personalizado</b><small>Configura cada detalle</small></button>
+  </div>
+  <div id="tb-custom-panel" style="display:none">
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Estilo de la barra de tareas</b><small>Personalización instantánea</small></div>
+    <div class="seg" data-k="tb_mode"><button data-v="0">Normal</button><button data-v="1">Transparente</button><button data-v="2">Desenfoque</button><button data-v="3">Acrílico</button><button data-v="4">Sólido</button></div></div>
+   <div class="row"><div class="t"><b>Color de tinte</b><small>Para Desenfoque, Acrílico y Sólido</small></div>
+    <div class="swatches">
+     <button style="background:#141824" onclick="setTbCol('#141824')" title="Obsidiana"></button>
+     <button style="background:#eef3ff" onclick="setTbCol('#eef3ff')" title="Cristal claro"></button>
+     <button style="background:#0c1e38" onclick="setTbCol('#0c1e38')" title="Azul noche"></button>
+     <button style="background:#26122c" onclick="setTbCol('#26122c')" title="Violeta"></button>
+     <button style="background:#0d261c" onclick="setTbCol('#0d261c')" title="Esmeralda"></button>
+     <input type="color" data-k="tb_color" value="#141824" aria-label="Color de barra" style="width:36px;height:26px;border:0;background:none;cursor:pointer">
+    </div></div>
+   <div class="row"><div class="t"><b>Opacidad</b><small>Qué tanto se ve el fondo detrás</small></div>
+    <div class="sl"><input type="range" min="5" max="100" step="5" data-k="tb_alpha" aria-label="Opacidad de barra"><span></span></div></div>
+   <div class="row"><div class="t"><b>Alineación de iconos</b><small>Izquierda o centro (Windows 11)</small></div>
+    <div class="seg" data-k="tb_align"><button data-v="0">Izquierda</button><button data-v="1">Centro</button></div></div>
+   <div class="row"><div class="t"><b>Auto-ocultar barra</b><small>Se esconde hasta acercar el cursor</small></div>
+    <label class="sw"><input type="checkbox" data-k="tb_autohide"><i></i></label></div>
+  </div>
+  <details class="adv-box">
+   <summary>Opciones avanzadas y reglas dinámicas</summary>
+   <div class="sec" style="margin-top:8px">
+    <div class="row"><div class="t"><b>Desenfoque y borde superior</b><small>Radio de blur y línea delgada superior</small></div>
+     <div style="display:flex;gap:12px;align-items:center">
+      <div class="sl mini"><input type="range" min="1" max="25" step="1" data-k="tb_blur" aria-label="Intensidad de desenfoque"><span></span></div>
+      <label class="sw"><input type="checkbox" data-k="tb_border"><i></i></label>
+     </div></div>
+    <div class="row"><div class="t"><b>Acrílico automático al maximizar</b><small>Más legibilidad en pantalla completa</small></div>
+     <label class="sw"><input type="checkbox" data-k="tb_max_opaque"><i></i></label></div>
+    <div class="row"><div class="t"><b>Reglas dinámicas por estado</b><small>Cambia según Escritorio, Maximizada, Inicio o Búsqueda</small></div>
+     <label class="sw"><input type="checkbox" data-k="tb_dyn"><i></i></label></div>
+    <div class="row"><div class="t"><b>Con ventana maximizada</b><small>Estilo y color al maximizar</small></div>
+     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <div class="seg" data-k="tb_max_mode"><button data-v="0">Normal</button><button data-v="1">Transp.</button><button data-v="2">Desenf.</button><button data-v="3">Acrílico</button><button data-v="4">Sólido</button></div>
+      <input type="color" data-k="tb_max_color" value="#10141e" style="width:32px;height:24px;border:0;background:none;cursor:pointer">
+      <div class="sl mini"><input type="range" min="10" max="100" step="5" data-k="tb_max_alpha"><span></span></div>
+     </div></div>
+    <div class="row"><div class="t"><b>Con Menú Inicio abierto</b><small>Estilo al abrir Inicio</small></div>
+     <div class="seg" data-k="tb_start_mode"><button data-v="0">Normal</button><button data-v="1">Transp.</button><button data-v="2">Desenf.</button><button data-v="3">Acrílico</button><button data-v="4">Sólido</button></div></div>
+    <div class="row"><div class="t"><b>Con Búsqueda abierta</b><small>Estilo al abrir Búsqueda</small></div>
+     <div class="seg" data-k="tb_search_mode"><button data-v="0">Normal</button><button data-v="1">Transp.</button><button data-v="2">Desenf.</button><button data-v="3">Acrílico</button><button data-v="4">Sólido</button></div></div>
+    <div class="row"><div class="t"><b>Tamaño y combinación de iconos</b><small>Altura de barra y agrupación de ventanas</small></div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div class="seg" data-k="tb_size"><button data-v="0">Pequeña</button><button data-v="1">Normal</button><button data-v="2">Grande</button></div>
+      <div class="seg" data-k="tb_combine"><button data-v="0">Siempre</button><button data-v="1">Si llena</button><button data-v="2">Nunca</button></div>
+     </div></div>
+    <div class="row"><div class="t"><b>Búsqueda de Windows</b><small>Ocultar o mostrar buscador</small></div>
+     <div class="seg" data-k="tb_search"><button data-v="0">Oculto</button><button data-v="1">Icono</button><button data-v="2">Cuadro</button></div></div>
+    <div class="row"><div class="t"><b>Elementos del sistema</b><small>Mostrar u ocultar botones extra</small></div>
+     <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px">
+      <label><input type="checkbox" data-k="tb_taskview"> Vista tareas</label>
+      <label><input type="checkbox" data-k="tb_winwg"> Widgets</label>
+      <label><input type="checkbox" data-k="tb_clocksec"> Segundos reloj</label>
+      <label><input type="checkbox" data-k="tb_badges"> Insignias</label>
+      <label><input type="checkbox" data-k="tb_show_desk"> Mostrar escritorio</label>
+     </div></div>
+   </div>
+  </details>
+  </div>
+ </section>
+ <section class="pg" id="org">
+  <div class="top"><h1>Organizador Universal</h1><div class="sp"></div>
+   <button class="btn sec-btn" onclick="openOrgTarget()">Abrir carpeta</button>
+   <button class="btn sec-btn" id="org-sim">Simular</button>
+   <button class="btn sec-btn" id="org-undo" hidden>Deshacer</button>
+   <button class="btn sec-btn" id="org-copy" hidden>Copiar resumen</button>
+   <button class="btn" id="org-run">Organizar ahora</button>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Carpeta a organizar</b><small>Elige una carpeta rápida o pega cualquier ruta de tu PC</small></div>
+    <div class="wpills" id="org-folders" style="margin:0">
+     <button class="on" data-f="downloads">Descargas</button>
+     <button data-f="desktop">Escritorio</button>
+     <button data-f="documents">Documentos</button>
+    </div></div>
+   <div class="row"><div class="t"><b>Ruta personalizada (opcional)</b><small>Si la dejas vacía se usa la carpeta seleccionada arriba</small></div>
+    <input type="search" id="org-custom" placeholder="Ej: C:\Users\TuNombre\Downloads" style="width:280px"></div>
+  </div>
+  <div class="glass sec" id="org-res" hidden>
+   <div class="row"><div class="t"><b id="org-sum">Listo</b><small id="org-path"></small></div></div>
+   <div id="org-stats" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 0 12px"></div>
+   <div id="org-log" style="padding:6px 0 12px;font-size:12.5px;color:var(--sub);max-height:170px;overflow:auto;line-height:1.55"></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Auto-organizar Descargas</b><small>Vigila tu carpeta de Descargas cada 30 segundos en segundo plano</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_auto"><i></i></label></div>
+   <div class="row"><div class="t"><b>Menú contextual en Windows</b><small>Añade "Organizar archivos con Zenth" al clic derecho en cualquier carpeta</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_ctx"><i></i></label></div>
+   <div class="row"><div class="t"><b>Eliminar carpetas vacías</b><small>Limpia automáticamente directorios sin archivos</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_clean_empty"><i></i></label></div>
+   <div class="row"><div class="t"><b>Mover carpetas sueltas a Carpetas/</b><small>Agrupa proyectos y carpetas sin tocar las 29 categorías maestras</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_move_dirs"><i></i></label></div>
+   <div class="row"><div class="t"><b>Proteger accesos directos (.lnk / .url)</b><small>Nunca mueve accesos directos ni descargas en curso (.crdownload, .part)</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_ignore_links"><i></i></label></div>
+   <div class="row"><div class="t"><b>Fallback universal por extensión</b><small>Cualquier formato raro del mundo se organiza en su propia carpeta automáticamente</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_fallback_ext"><i></i></label></div>
+   <div class="row"><div class="t"><b>Subcarpetas por fecha (Año-Mes)</b><small>Organiza dentro de cada categoría por fecha, ej: Imagenes/2026-12/</small></div>
+    <label class="sw"><input type="checkbox" data-k="org_by_date"><i></i></label></div>
+   <div class="row"><div class="t"><b>Si ya existe un archivo con el mismo nombre</b><small>Elige si renombrar (archivo_1.ext) u omitir</small></div>
+    <div class="seg" data-k="org_skip_conflict"><button data-v="0">Renombrar</button><button data-v="1">Omitir</button></div></div>
+   <div class="row"><div class="t"><b>Reglas personalizadas (tienen prioridad)</b><small>Separa por punto y coma. Ej: pdf,docx => Escuela; psd,fig => Clientes</small></div>
+    <input type="search" data-k="org_custom_rules" placeholder="pdf,docx => Escuela; stl => 3D" style="width:270px"></div>
+   <div class="row"><div class="t"><b>Nombres protegidos (nunca mover)</b><small>Archivos o carpetas separados por coma que jamás se tocarán</small></div>
+    <input type="search" data-k="org_ignore_names" placeholder="MiProyecto, importante.pdf" style="width:270px"></div>
+  </div>
+  <div class="glass sec"><div class="row"><div class="t"><b>31 categorías universales + Fallback para todo el mundo</b><small>PDF, Word, Excel, PowerPoint, Imágenes (JPG/PNG/AVIF/HEIC/RAW), Audio (MP3/FLAC/OPUS), Videos, 3D/CAD/Arquitectura, Diseño (PSD/FIG/AI/CLIP/KRA), Edición Audio/Video, Medicina (DICOM/NII), Finanzas, Ciencia y Datos (IPYNB/PARQUET/MAT), Código (40+ lenguajes), Comprimidos, Instaladores, Bases de Datos, Fuentes, Diagramas, Máquinas Virtuales, Seguridad, Libros/Cómics, Subtítulos, Torrents, Correos, Texto Plano, Mapas/GIS, Configuración, Juegos/ROMs, Carpetas y Sin Extensión.</small></div></div></div>
+ </section>
+ <section class="pg" id="util">
+  <div class="top"><h1>Utilidades del sistema</h1></div>
+  <div class="tele-grid">
+   <div class="glass tele-card"><small>Memoria activa Zenth</small><b id="ut-ram">— MB</b><span>Working Set optimizado</span></div>
+   <div class="glass tele-card"><small>Arranque al iniciar sesión</small><b id="ut-boot">Instantáneo (0 ms)</b><span>Tarea de inicio + Run sin retraso</span></div>
+   <div class="glass tele-card"><small>Motor gráfico</small><b id="ut-gpu">Direct3D 11 · DXGI</b><span id="ut-st">Listo</span></div>
+   <div class="glass tele-card"><small>Tiempo encendido PC</small><b id="ut-up">—</b><span>Sesión actual de Windows</span></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Mantener PC despierta (Modo Cafeína)</b><small>Evita que la pantalla se apague o la PC se suspenda mientras trabajas o descargas</small></div>
+    <label class="sw"><input type="checkbox" data-k="awake"><i></i></label></div>
+   <div class="row"><div class="t"><b>Modo Enfoque (Iconos del escritorio)</b><small>Oculta o vuelve a mostrar todos los iconos del escritorio en 1 clic</small></div>
+    <button class="btn sec-btn" onclick="runUtil('icons','Iconos del escritorio alternados')">Alternar iconos</button></div>
+   <div class="row"><div class="t"><b>Limpiar archivos temporales (%TEMP%)</b><small>Elimina basura temporal acumulada de Windows y apps</small></div>
+    <button class="btn" id="u-temp" onclick="cleanTemp()">Limpiar ahora</button></div>
+   <div class="row"><div class="t"><b>Vaciar Papelera de reciclaje</b><small>Libera espacio al instante sin confirmaciones molestas</small></div>
+    <button class="btn sec-btn" onclick="runUtil('recycle','Papelera vaciada')">Vaciar papelera</button></div>
+   <div class="row"><div class="t"><b>Optimizar memoria RAM</b><small>Compacta el espacio de trabajo de Zenth al mínimo</small></div>
+    <button class="btn sec-btn" onclick="runUtil('ram','Memoria optimizada')">Liberar RAM</button></div>
+   <div class="row"><div class="t"><b>Reiniciar Explorador de Windows</b><small>Refresca la barra de tareas y el escritorio si algo se trabó</small></div>
+    <button class="btn sec-btn" onclick="runUtil('explorer','Reiniciando Explorador…')">Reiniciar Explorer</button></div>
+   <div class="row"><div class="t"><b>Abrir carpetas importantes</b><small>Acceso rápido a Descargas, Escritorio y biblioteca de fondos</small></div>
+    <div style="display:flex;gap:8px">
+     <button class="btn sec-btn" onclick="openFolder('downloads')">Descargas</button>
+     <button class="btn sec-btn" onclick="openFolder('desktop')">Escritorio</button>
+     <button class="btn sec-btn" onclick="openFolder('videos')">Fondos</button>
+    </div></div>
+  </div>
+ </section>
+ <section class="pg" id="set">
+  <div class="top"><h1>Ajustes</h1><div class="sp"></div>
+   <button class="btn sec-btn" onclick="resetPlaybackCfg()">Restablecer reproducción</button>
+  </div>
+  <div class="glass sec upd-card" id="upd-center">
+   <div class="upd-head">
+    <div class="upd-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="upd-meta">
+     <div class="upd-title-row"><b id="upd-stat">Zenth v1.4.0</b><span class="upd-badge" id="upd-badge">Al día</span><span class="upd-chan">Canal Estable · HTTPS + SHA-256</span></div>
+     <small id="upd-notes">Actualizaciones atómicas verificadas sin perder tus fondos ni ajustes</small>
+    </div>
+    <div class="upd-actions">
+     <button class="btn sec-btn" id="upd-cancel" hidden onclick="cancelUpd()">Cancelar</button>
+     <button class="btn" id="upd-apply" hidden onclick="applyUpd()">Actualizar e instalar</button>
+     <button class="btn sec-btn" id="upd-chk" onclick="checkUpd()">Buscar actualizaciones</button>
+    </div>
+   </div>
+   <div class="upd-prog-box" id="upd-prog-box" hidden>
+    <div class="upd-steps" id="upd-steps">
+     <span data-st="1">1. Servidor HTTPS</span>
+     <span data-st="2">2. Descarga paquete</span>
+     <span data-st="3">3. Verificación PE y SHA-256</span>
+     <span data-st="4">4. Instalación atómica</span>
+    </div>
+    <div class="upd-bar"><i id="upd-bar-fill" style="width:0%"></i></div>
+    <div class="upd-prog-foot"><span id="upd-stage-txt">Preparando…</span><span id="upd-speed-txt">0%</span></div>
+   </div>
+   <div class="upd-changelog" id="upd-changelog" hidden>
+    <b>Novedades de esta versión</b>
+    <pre id="upd-changelog-body"></pre>
+   </div>
+   <div class="row" style="border-top:1px solid var(--border);margin-top:6px;padding-bottom:10px">
+    <div class="t"><b>Actualizaciones automáticas al iniciar</b><small>Comprueba silenciosamente en segundo plano y muestra la ventana nativa Direct2D de Zenth</small></div>
+    <label class="sw"><input type="checkbox" data-k="auto_update"><i></i></label>
+   </div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Ajuste a la pantalla</b><small>Se adapta a cualquier tamaño sin perder calidad</small></div>
+    <div class="seg" data-k="fit"><button data-v="0">Rellenar</button><button data-v="1">Ajustar</button><button data-v="2">Estirar</button></div></div>
+   <div class="row"><div class="t"><b>Velocidad</b><small>Más lento gasta lo mismo, más rápido un poco más</small></div>
+    <div class="sl"><input type="range" min="25" max="200" step="25" data-k="speed" aria-label="Velocidad"><span></span></div></div>
+   <div class="row"><div class="t"><b>Volumen</b><small>En 0 el audio se desactiva por completo</small></div>
+    <div class="sl"><input type="range" min="0" max="100" step="5" data-k="volume" aria-label="Volumen"><span></span></div></div>
+   <div class="row"><div class="t"><b>Atenuar</b><small>Oscurece el fondo detrás de los iconos en tiempo real</small></div>
+    <div class="sl"><input type="range" min="0" max="60" step="5" data-k="dim" aria-label="Atenuar"><span></span></div></div>
+  </div>
+  <div class="glass sec">
+   <div class="row"><div class="t"><b>Cambiar fondo automáticamente</b><small>Pasa al siguiente de tu biblioteca cada cierto tiempo</small></div>
+    <div class="seg" data-k="rotate"><button data-v="0">No</button><button data-v="5">5 min</button><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="60">1 h</button></div></div>
+   <div class="row"><div class="t"><b>Pausar con batería</b><small>Ahorra batería automáticamente al desconectar el cargador</small></div>
+    <label class="sw"><input type="checkbox" data-k="batt"><i></i></label></div>
+   <div class="row"><div class="t"><b>Inicio instantáneo con Windows (0 ms)</b><small>Aparece al instante en cuanto introduces tu contraseña sin esperar al retraso de inicio</small></div>
+    <label class="sw"><input type="checkbox" data-k="auto"><i></i></label></div>
+  </div>
+  <div class="glass sec"><div class="row"><div class="t"><b>Ahorro inteligente de recursos</b><small>El motor libera automáticamente memoria GPU y decodificadores cuando una ventana maximizada tapa el escritorio, la pantalla se apaga o bloqueas la sesión.</small></div></div></div>
+ </section>
+</main></div>
+<div class="drop" id="drop">Suelta aquí para añadir</div>
+<div class="modal-bg" id="wmodal">
+ <div class="glass modal">
+  <button class="close" id="wclose" aria-label="Cerrar">✕</button>
+  <div class="m" id="wmm"></div>
+  <h2 id="wmt"></h2>
+  <div class="meta" id="wmeta"></div>
+  <div class="acts">
+   <button class="btn" id="wdl">Descargar</button>
+   <button class="btn sec-btn" id="wapply">Descargar y aplicar</button>
+  </div>
+ </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="/app.js"></script></body></html>

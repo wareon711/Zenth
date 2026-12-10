@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
-    println!("cargo:rerun-if-changed=zenth.rc");
-    println!("cargo:rerun-if-changed=zenth.ico");
+    println!("cargo:rerun-if-changed=assets/zenth.rc");
+    println!("cargo:rerun-if-changed=assets/zenth.ico");
+    println!("cargo:rerun-if-changed=assets/zenth.manifest");
 
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let res = out.join("zenth.res");
@@ -26,7 +27,7 @@ fn main() {
     let ok = Command::new(rc)
         .args(["/nologo", "/fo"])
         .arg(&res)
-        .arg("zenth.rc")
+        .arg("assets/zenth.rc")
         .status()
         .map(|s| s.success())
         .unwrap_or(false);

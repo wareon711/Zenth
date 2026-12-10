@@ -5,15 +5,15 @@ use std::net::{TcpListener, TcpStream};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::SeqCst};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, SystemTime};
 use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowThreadProcessId, IsWindowVisible, LoadIconW, PostMessageW, SendMessageW,
-    WM_APP, WM_SETICON,
+    EnumWindows, GetWindowThreadProcessId, IsWindow, IsWindowVisible, LoadIconW, PostMessageW,
+    SendMessageW, WM_APP, WM_CLOSE, WM_SETICON,
 };
 
 pub static QUEUE: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -21,11 +21,34 @@ pub static STATE: Mutex<String> = Mutex::new(String::new());
 static VIDEO_CACHE: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 static OPEN: AtomicBool = AtomicBool::new(false);
 static NOTIFY: AtomicIsize = AtomicIsize::new(0);
-const HTML: &str = include_str!("ui.html");
-const ICO: &[u8] = include_bytes!("zenth.ico");
+static PANEL_HWND: AtomicIsize = AtomicIsize::new(0);
+static PANEL_PID: AtomicU32 = AtomicU32::new(0);
+const HTML: &str = include_str!("intefaz/ui.html");
+const CSS: &str = include_str!("intefaz/style.css");
+const JS: &str = include_str!("intefaz/app.js");
+const ICO: &[u8] = include_bytes!("../assets/zenth.ico");
 
 pub fn init(h: isize) {
     NOTIFY.store(h, SeqCst);
+}
+pub fn close_panel() {
+    OPEN.store(false, SeqCst);
+    let h = PANEL_HWND.swap(0, SeqCst) as HWND;
+    if !h.is_null() {
+        unsafe {
+            if IsWindow(h) != 0 {
+                let _ = PostMessageW(h, WM_CLOSE, 0, 0);
+            }
+        }
+    }
+    let pid = PANEL_PID.swap(0, SeqCst);
+    if pid != 0 {
+        thread::sleep(Duration::from_millis(120));
+        let _ = Command::new("taskkill.exe")
+            .args(["/F", "/T", "/PID", &pid.to_string()])
+            .creation_flags(0x0800_0000)
+            .status();
+    }
 }
 pub fn esc(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
@@ -171,35 +194,11 @@ fn handle(mut s: TcpStream, vids: PathBuf) {
 
     match (m.as_str(), path) {
         ("GET", "/") => send(&mut s, "200 OK", "text/html; charset=utf-8", HTML.as_bytes()),
+        ("GET", "/style.css") => send(&mut s, "200 OK", "text/css; charset=utf-8", CSS.as_bytes()),
+        ("GET", "/app.js") => send(&mut s, "200 OK", "application/javascript; charset=utf-8", JS.as_bytes()),
         ("GET", "/favicon.ico") => send(&mut s, "200 OK", "image/x-icon", ICO),
         ("GET", "/api/state") => {
             let j = STATE.lock().unwrap().clone();
-            send(&mut s, "200 OK", "application/json", j.as_bytes());
-        }
-        ("GET", "/api/windows/appearance") => {
-            let j = match crate::windows_appearance::status_json() {
-                Ok(j) => j,
-                Err(e) => format!("{{\"ok\":false,\"error\":\"{}\"}}", esc(&e)),
-            };
-            send(&mut s, "200 OK", "application/json", j.as_bytes());
-        }
-        ("POST", "/api/windows/appearance") => {
-            let j = match crate::windows_appearance::apply(
-                &arg("system"),
-                &arg("apps"),
-                &arg("transparency"),
-                &arg("accent"),
-            ) {
-                Ok(j) => j,
-                Err(e) => format!("{{\"ok\":false,\"error\":\"{}\"}}", esc(&e)),
-            };
-            send(&mut s, "200 OK", "application/json", j.as_bytes());
-        }
-        ("POST", "/api/windows/appearance/restore") => {
-            let j = match crate::windows_appearance::restore() {
-                Ok(j) => j,
-                Err(e) => format!("{{\"ok\":false,\"error\":\"{}\"}}", esc(&e)),
-            };
             send(&mut s, "200 OK", "application/json", j.as_bytes());
         }
         ("GET", "/api/list") => {
@@ -229,6 +228,10 @@ fn handle(mut s: TcpStream, vids: PathBuf) {
         }
         ("POST", "/api/cfg") => {
             push(format!("cfg|{}|{}", arg("k"), arg("v")));
+            ok(&mut s);
+        }
+        ("POST", "/api/ctrl") => {
+            push(format!("ctrl|{}", arg("act")));
             ok(&mut s);
         }
         ("POST", "/api/org/run") => {
@@ -313,42 +316,6 @@ fn handle(mut s: TcpStream, vids: PathBuf) {
                 .creation_flags(0x0800_0000)
                 .spawn();
             send(&mut s, "200 OK", "application/json", b"{\"ok\":true}");
-        }
-        ("GET", "/api/win/status") => {
-            match crate::windows_appearance::status_json() {
-                Ok(j) => send(&mut s, "200 OK", "application/json", j.as_bytes()),
-                Err(e) => {
-                    let j = format!("{{\"ok\":false,\"error\":\"{}\"}}", esc(&e));
-                    send(&mut s, "500 Internal Server Error", "application/json", j.as_bytes());
-                }
-            }
-        }
-        ("POST", "/api/win/apply") => {
-            let sys = arg("system");
-            let apps = arg("apps");
-            let tr = arg("transparency");
-            let acc = arg("accent");
-            match crate::windows_appearance::apply(
-                if sys.is_empty() { "keep" } else { &sys },
-                if apps.is_empty() { "keep" } else { &apps },
-                if tr.is_empty() { "keep" } else { &tr },
-                if acc.is_empty() { "keep" } else { &acc },
-            ) {
-                Ok(j) => send(&mut s, "200 OK", "application/json", j.as_bytes()),
-                Err(e) => {
-                    let j = format!("{{\"ok\":false,\"error\":\"{}\"}}", esc(&e));
-                    send(&mut s, "400 Bad Request", "application/json", j.as_bytes());
-                }
-            }
-        }
-        ("POST", "/api/win/restore") => {
-            match crate::windows_appearance::restore() {
-                Ok(j) => send(&mut s, "200 OK", "application/json", j.as_bytes()),
-                Err(e) => {
-                    let j = format!("{{\"ok\":false,\"error\":\"{}\"}}", esc(&e));
-                    send(&mut s, "400 Bad Request", "application/json", j.as_bytes());
-                }
-            }
         }
         ("POST", "/api/upload") => {
             let n = arg("name");
@@ -698,6 +665,8 @@ pub fn open(vids: PathBuf) {
         return;
     };
     let pid = c.id();
+    PANEL_PID.store(pid, SeqCst);
+    PANEL_HWND.store(0, SeqCst);
     thread::spawn(move || unsafe {
         let hinst = GetModuleHandleW(std::ptr::null());
         let ico = LoadIconW(hinst, 1usize as *const u16);
@@ -719,6 +688,7 @@ pub fn open(vids: PathBuf) {
                 EnumWindows(Some(cb), &mut fp as *mut FindPid as LPARAM);
                 let found = fp.hwnd;
                 if !found.is_null() {
+                    PANEL_HWND.store(found as isize, SeqCst);
                     SendMessageW(found, WM_SETICON, 0, ico as isize);
                     SendMessageW(found, WM_SETICON, 1, ico as isize);
                     break;
@@ -730,6 +700,8 @@ pub fn open(vids: PathBuf) {
     thread::spawn(move || {
         let _ = c.wait();
         OPEN.store(false, SeqCst);
+        PANEL_HWND.store(0, SeqCst);
+        PANEL_PID.store(0, SeqCst);
     });
     thread::spawn(move || {
         while OPEN.load(SeqCst) {
@@ -742,4 +714,38 @@ pub fn open(vids: PathBuf) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_url_decode_and_json_escape() {
+        assert_eq!(dec("Hola+Mundo%21%20100%25"), "Hola Mundo! 100%");
+        assert_eq!(dec("C%3A%5CUsers%5CTest"), "C:\\Users\\Test");
+        assert_eq!(esc("a\"b\\c"), "a\\\"b\\\\c");
+    }
+
+    #[test]
+    fn test_media_extensions_and_mimes() {
+        for ok_name in ["wall.mp4", "clip.WEBM", "scene.mkv", "art.PNG", "photo.jpg", "anim.webp"] {
+            assert!(is_media(ok_name), "should accept {ok_name}");
+        }
+        for bad_name in ["malware.exe", "script.bat", "archive.zip", "../wall.mp4"] {
+            let safe = !bad_name.is_empty() && Path::new(bad_name).file_name().map(|f| f == bad_name).unwrap_or(false);
+            assert!(!(safe && is_media(bad_name)), "should reject {bad_name}");
+        }
+        assert_eq!(mime("video.mp4"), "video/mp4");
+        assert_eq!(mime("pic.webp"), "image/webp");
+    }
+
+    #[test]
+    fn test_embedded_ui_assets_integrity() {
+        assert!(HTML.contains("id=\"upd-center\""));
+        assert!(HTML.contains("id=\"upd-banner\""));
+        assert!(CSS.contains(".upd-card"));
+        assert!(JS.contains("async function checkUpd()"));
+        assert!(ICO.len() > 200);
+    }
 }

@@ -39,7 +39,8 @@ use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::SystemInformation::{
-    GetLocalTime, GetSystemTimeAsFileTime, GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+    GetLocalTime, GetSystemTime, GetSystemTimeAsFileTime, GetTickCount64, GlobalMemoryStatusEx,
+    MEMORYSTATUSEX,
 };
 use windows_sys::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
@@ -51,17 +52,19 @@ use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows_sys::Win32::System::Threading::GetSystemTimes;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    keybd_event, ReleaseCapture, SetCapture, KEYEVENTF_KEYUP, VK_LWIN,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GetCursorPos, GetSystemMetrics, KillTimer, LoadCursorW,
     PostMessageW, RegisterClassW, SetCursor, SetTimer, SetWindowPos, ShowWindow,
     UpdateLayeredWindow, HWND_BOTTOM, IDC_ARROW, IDC_HAND, MA_NOACTIVATE, SM_CXSCREEN, SM_CYSCREEN,
     SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, ULW_ALPHA, WM_APP, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_SETCURSOR, WM_TIMER, WNDCLASSW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
+    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_SETCURSOR, WM_TIMER, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
-pub const WIDGET_COUNT: usize = 10;
+pub const WIDGET_COUNT: usize = 14;
 const WM_MEDIA_UPD: u32 = WM_APP + 10;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -99,16 +102,20 @@ impl WidgetItem {
 
 pub const fn default_items() -> [WidgetItem; WIDGET_COUNT] {
     [
-        WidgetItem::def(0), // 0: Reloj (Centro)
-        WidgetItem::def(5), // 1: Saludo (Arriba)
-        WidgetItem::def(3), // 2: Música (Abj. Izq)
-        WidgetItem::def(1), // 3: CPU/RAM (Arr. Izq)
-        WidgetItem::def(1), // 4: Disco C: (Arr. Izq)
-        WidgetItem::def(2), // 5: Red (Arr. Der)
-        WidgetItem::def(4), // 6: Uptime (Abj. Der)
+        WidgetItem::def(0), // 0: Reloj + fecha (Centro)
+        WidgetItem::def(2), // 1: Reloj Analógico Minimal (Arr. Der)
+        WidgetItem::def(3), // 2: Música / Apps conectadas (Abj. Izq)
+        WidgetItem::def(1), // 3: Anillos de Actividad Apple (Arr. Izq)
+        WidgetItem::def(1), // 4: CPU / RAM / Batería (Arr. Izq)
+        WidgetItem::def(1), // 5: Disco C: (Arr. Izq)
+        WidgetItem::def(2), // 6: Red ↓/↑ + IP (Arr. Der)
         WidgetItem::def(2), // 7: Calendario (Arr. Der)
         WidgetItem::def(6), // 8: Visualizador Cava (Abajo)
         WidgetItem::def(4), // 9: Nota / Conky (Abj. Der)
+        WidgetItem::def(3), // 10: Neofetch Sistema (Abj. Izq)
+        WidgetItem::def(2), // 11: Reloj Mundial (Arr. Der)
+        WidgetItem::def(3), // 12: Enfoque 25m Interactivo (Abj. Izq)
+        WidgetItem::def(5), // 13: Spotlight / Búsqueda Rápida (Arriba)
     ]
 }
 
@@ -125,10 +132,13 @@ impl WidgetCfg {
     }
     fn needs_1s(&self) -> bool {
         (self.items[0].on && self.clock_sec)
+            || self.items[1].on
             || self.items[2].on
             || self.items[3].on
-            || self.items[5].on
+            || self.items[4].on
+            || self.items[6].on
             || self.items[8].on
+            || (self.items[12].on && unsafe { FOCUS_RUNNING })
     }
 }
 
@@ -182,6 +192,9 @@ struct D2D {
 }
 
 static mut HWNDS: [HWND; WIDGET_COUNT] = [null_mut(); WIDGET_COUNT];
+static mut FOCUS_RUNNING: bool = false;
+static mut FOCUS_REM_SECS: u32 = 1500;
+static mut FOCUS_LAST_TICK: u64 = 0;
 static mut CFG: WidgetCfg = WidgetCfg {
     items: default_items(),
     clock_24h: true,
@@ -239,20 +252,6 @@ unsafe fn sample_audio_peak() -> f32 {
 
 fn media_state() -> &'static Mutex<MediaState> {
     MEDIA_STATE.get_or_init(|| Mutex::new(MediaState::default()))
-}
-
-pub fn media_summary() -> String {
-    let Ok(g) = media_state().lock() else { return String::new() };
-    if g.title.is_empty() {
-        return String::new();
-    }
-    let ic = if g.playing { "▶" } else { "⏸" };
-    let s = if g.artist.is_empty() {
-        format!("{ic} {}", g.title)
-    } else {
-        format!("{ic} {} — {}", g.title, g.artist)
-    };
-    trunc_str(&s, 28)
 }
 
 fn w(s: &str) -> Vec<u16> {
@@ -632,6 +631,46 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         redraw(false);
         return 0;
     }
+    if hwnd == HWNDS[12] {
+        match msg {
+            WM_LBUTTONDOWN => {
+                if FOCUS_REM_SECS == 0 {
+                    FOCUS_REM_SECS = 1500;
+                }
+                FOCUS_RUNNING = !FOCUS_RUNNING;
+                FOCUS_LAST_TICK = GetTickCount64();
+                redraw(false);
+                return 0;
+            }
+            WM_RBUTTONDOWN => {
+                FOCUS_RUNNING = false;
+                FOCUS_REM_SECS = 1500;
+                redraw(false);
+                return 0;
+            }
+            WM_SETCURSOR => {
+                SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+                return 1;
+            }
+            _ => {}
+        }
+    }
+    if hwnd == HWNDS[13] {
+        match msg {
+            WM_LBUTTONDOWN => {
+                keybd_event(VK_LWIN as u8, 0, 0, 0);
+                keybd_event(b'S', 0, 0, 0);
+                keybd_event(b'S', 0, KEYEVENTF_KEYUP, 0);
+                keybd_event(VK_LWIN as u8, 0, KEYEVENTF_KEYUP, 0);
+                return 0;
+            }
+            WM_SETCURSOR => {
+                SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+                return 1;
+            }
+            _ => {}
+        }
+    }
     if hwnd == HWNDS[2] {
         match msg {
             WM_LBUTTONDOWN => {
@@ -708,6 +747,35 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     DefWindowProcW(hwnd, msg, wp, lp)
 }
 
+unsafe fn create_widget_hwnd(i: usize) -> HWND {
+    if !HWNDS[i].is_null() {
+        return HWNDS[i];
+    }
+    let hinst = GetModuleHandleW(null());
+    let cls = w("FondoWidgets");
+    let ex = if i == 2 || i == 12 || i == 13 {
+        WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    } else {
+        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    };
+    let h = CreateWindowExW(
+        ex,
+        cls.as_ptr(),
+        null(),
+        WS_POPUP,
+        0,
+        0,
+        320,
+        120,
+        null_mut(),
+        null_mut(),
+        hinst,
+        null(),
+    );
+    HWNDS[i] = h;
+    h
+}
+
 pub unsafe fn init() {
     let hinst = GetModuleHandleW(null());
     let cls = w("FondoWidgets");
@@ -716,29 +784,8 @@ pub unsafe fn init() {
     wc.hInstance = hinst;
     wc.lpszClassName = cls.as_ptr();
     RegisterClassW(&wc);
-
-    for i in 0..WIDGET_COUNT {
-        // El widget 2 (Música) acepta clics para pausar/cambiar/adelantar sin robar el foco
-        let ex = if i == 2 {
-            WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
-        } else {
-            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
-        };
-        HWNDS[i] = CreateWindowExW(
-            ex,
-            cls.as_ptr(),
-            null(),
-            WS_POPUP,
-            0,
-            0,
-            320,
-            120,
-            null_mut(),
-            null_mut(),
-            hinst,
-            null(),
-        );
-    }
+    // Solo crear HWNDS[0] como host del timer; los demás se crean bajo demanda al activarse
+    create_widget_hwnd(0);
     redraw(true);
 }
 
@@ -756,6 +803,7 @@ pub unsafe fn set_cfg(c: WidgetCfg) {
             SetTimer(h0, 2, ms, None);
         } else {
             KillTimer(h0, 2);
+            D2D_CTX = None;
         }
     }
     redraw(true);
@@ -820,15 +868,19 @@ fn widget_size(idx: usize, it: &WidgetItem, clock_sec: bool, sw: i32, sh: i32) -
     let m = (it.scale.clamp(50, 250) as f32) / 100.0;
     let (bw, bh) = match idx {
         0 => (if clock_sec { 460.0 } else { 420.0 }, 132.0), // Reloj + fecha
-        1 => (340.0, 56.0),                                   // Saludo
-        2 => (400.0, 122.0),                                  // Tarjeta de Música estilo Linux
-        3 => (430.0, 68.0),                                   // CPU/RAM/BAT
-        4 => (360.0, 64.0),                                   // Disco C:
-        5 => (340.0, 52.0),                                   // Red
-        6 => (260.0, 50.0),                                   // Uptime
+        1 => (184.0, 184.0),                                  // Reloj Analógico
+        2 => (400.0, 122.0),                                  // Música / Apps
+        3 => (230.0, 128.0),                                  // Anillos Apple (CPU/RAM/Disco)
+        4 => (430.0, 68.0),                                   // CPU/RAM/Batería
+        5 => (360.0, 64.0),                                   // Disco C:
+        6 => (380.0, 68.0),                                   // Red ↓/↑ + IP
         7 => (310.0, 174.0),                                  // Calendario
         8 => (380.0, 72.0),                                   // Visualizador Cava
         9 => (360.0, 62.0),                                   // Nota / Conky
+        10 => (380.0, 88.0),                                  // Neofetch
+        11 => (380.0, 70.0),                                  // Reloj Mundial
+        12 => (340.0, 68.0),                                  // Enfoque 25m Interactivo
+        13 => (420.0, 56.0),                                  // Spotlight Búsqueda Rápida
         _ => (300.0, 60.0),
     };
     let w_px = (bw * m).min(sw as f32 - 32.0).max(120.0) as i32;
@@ -868,11 +920,20 @@ unsafe fn redraw(full: bool) {
         };
     }
 
+    if !c.any() {
+        for i in 0..WIDGET_COUNT {
+            if !HWNDS[i].is_null() {
+                ShowWindow(HWNDS[i], SW_HIDE);
+            }
+        }
+        return;
+    }
+
     let Some(d2d) = init_d2d() else { return };
     let st = GetLocalTime();
 
     for i in 0..WIDGET_COUNT {
-        let hwnd = HWNDS[i];
+        let hwnd = if c.items[i].on { create_widget_hwnd(i) } else { HWNDS[i] };
         if hwnd.is_null() {
             continue;
         }
@@ -987,6 +1048,24 @@ unsafe fn draw_one(
                 };
                 d2d.rt.FillRoundedRectangle(&rr, &bg_br);
                 d2d.rt.DrawRoundedRectangle(&rr, &bd_br, if it.style == 3 { 2.2 } else { 1.4 }, None);
+                if it.style != 0 {
+                    let rim_col = D2D1_COLOR_F {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: (if it.style == 2 { 0.45 } else { 0.14 }) * ca,
+                    };
+                    if let Ok(rim_br) = d2d.rt.CreateSolidColorBrush(&rim_col, None) {
+                        let rim_pad = (rad * 0.55).max(10.0);
+                        d2d.rt.DrawLine(
+                            D2D_POINT_2F { x: 3.0 + rim_pad, y: 4.5 },
+                            D2D_POINT_2F { x: wf - 3.0 - rim_pad, y: 4.5 },
+                            &rim_br,
+                            1.0,
+                            None,
+                        );
+                    }
+                }
             }
         }
 
@@ -1056,16 +1135,37 @@ unsafe fn draw_one(
                     draw_line(&date_str, 17.5, true, &sub_br, y0 + t_h - 2.0 * m, 28.0 * m);
                 }
                 1 => {
-                    // Saludo
-                    let user = std::env::var("USERNAME").unwrap_or_else(|_| "Usuario".into());
-                    let hello = if st.wHour < 12 {
-                        "Buenos días"
-                    } else if st.wHour < 19 {
-                        "Buenas tardes"
-                    } else {
-                        "Buenas noches"
-                    };
-                    draw_line(&format!("{hello}, {user}"), 19.0, false, &fg_br, 8.0 * m, hf - 16.0 * m);
+                    // Reloj Analógico Minimalista
+                    let cx = wf * 0.5;
+                    let cy = hf * 0.5;
+                    let rad = (wf.min(hf) * 0.40).max(24.0);
+                    let dial_bg = D2D1_COLOR_F { r: cr, g: cg, b: cb, a: 0.06 * ca };
+                    if let Ok(db) = d2d.rt.CreateSolidColorBrush(&dial_bg, None) {
+                        d2d.rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy }, radiusX: rad, radiusY: rad }, &db);
+                    }
+                    d2d.rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy }, radiusX: rad, radiusY: rad }, &sub_br, 1.5 * m, None);
+                    for k in 0..12 {
+                        let ang = (k as f32) * (std::f32::consts::TAU / 12.0) - std::f32::consts::FRAC_PI_2;
+                        let r_in = if k % 3 == 0 { rad * 0.76 } else { rad * 0.84 };
+                        let r_out = rad * 0.93;
+                        d2d.rt.DrawLine(
+                            D2D_POINT_2F { x: cx + ang.cos() * r_in, y: cy + ang.sin() * r_in },
+                            D2D_POINT_2F { x: cx + ang.cos() * r_out, y: cy + ang.sin() * r_out },
+                            if k % 3 == 0 { &fg_br } else { &sub_br },
+                            if k % 3 == 0 { 2.2 * m } else { 1.2 * m },
+                            None,
+                        );
+                    }
+                    let sec_f = st.wSecond as f32;
+                    let min_f = st.wMinute as f32 + sec_f / 60.0;
+                    let hr_f = (st.wHour % 12) as f32 + min_f / 60.0;
+                    let a_hr = hr_f * (std::f32::consts::TAU / 12.0) - std::f32::consts::FRAC_PI_2;
+                    let a_min = min_f * (std::f32::consts::TAU / 60.0) - std::f32::consts::FRAC_PI_2;
+                    let a_sec = sec_f * (std::f32::consts::TAU / 60.0) - std::f32::consts::FRAC_PI_2;
+                    d2d.rt.DrawLine(D2D_POINT_2F { x: cx, y: cy }, D2D_POINT_2F { x: cx + a_hr.cos() * rad * 0.50, y: cy + a_hr.sin() * rad * 0.50 }, &fg_br, 3.4 * m, None);
+                    d2d.rt.DrawLine(D2D_POINT_2F { x: cx, y: cy }, D2D_POINT_2F { x: cx + a_min.cos() * rad * 0.72, y: cy + a_min.sin() * rad * 0.72 }, &fg_br, 2.2 * m, None);
+                    d2d.rt.DrawLine(D2D_POINT_2F { x: cx - a_sec.cos() * rad * 0.14, y: cy - a_sec.sin() * rad * 0.14 }, D2D_POINT_2F { x: cx + a_sec.cos() * rad * 0.80, y: cy + a_sec.sin() * rad * 0.80 }, &acc_br, 1.4 * m, None);
+                    d2d.rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy }, radiusX: 3.4 * m, radiusY: 3.4 * m }, &acc_br);
                 }
                 2 => {
                     // Tarjeta de Música estilo Linux con carátula, controles interactivos y barra buscable
@@ -1237,6 +1337,60 @@ unsafe fn draw_one(
                     };
                 }
                 3 => {
+                    // Anillos de Actividad (CPU / RAM / Disco reales)
+                    let cpu_pct = sample_cpu();
+                    let cpu_f = (cpu_pct as f32 / 100.0).clamp(0.05, 1.0);
+                    let mut mem: MEMORYSTATUSEX = zeroed();
+                    mem.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+                    let _ = GlobalMemoryStatusEx(&mut mem);
+                    let ram_f = (mem.dwMemoryLoad as f32 / 100.0).clamp(0.05, 1.0);
+                    let mut avail: u64 = 0;
+                    let mut tot: u64 = 0;
+                    let disk_root = w("C:\\");
+                    let _ = GetDiskFreeSpaceExW(disk_root.as_ptr(), &mut avail, &mut tot, null_mut());
+                    let disk_f = if tot > 0 { ((tot - avail) as f32 / tot as f32).clamp(0.05, 1.0) } else { 0.45 };
+
+                    let cx = 56.0 * m;
+                    let cy = hf * 0.5;
+                    let rings = [
+                        (40.0 * m, ram_f, D2D1_COLOR_F { r: 0.98, g: 0.22, b: 0.36, a: 0.95 * ca }),
+                        (28.0 * m, disk_f, D2D1_COLOR_F { r: 0.32, g: 0.88, b: 0.42, a: 0.95 * ca }),
+                        (16.0 * m, cpu_f, acc_col),
+                    ];
+                    for (rrad, frac, col) in rings {
+                        let trk = D2D1_COLOR_F { r: col.r, g: col.g, b: col.b, a: 0.20 * ca };
+                        if let Ok(tb) = d2d.rt.CreateSolidColorBrush(&trk, None) {
+                            d2d.rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy }, radiusX: rrad, radiusY: rrad }, &tb, 7.5 * m, None);
+                        }
+                        if let Ok(rb) = d2d.rt.CreateSolidColorBrush(&col, None) {
+                            let steps = 36;
+                            let span = std::f32::consts::TAU * frac;
+                            let start = -std::f32::consts::FRAC_PI_2;
+                            let mut prev = D2D_POINT_2F { x: cx + start.cos() * rrad, y: cy + start.sin() * rrad };
+                            d2d.rt.FillEllipse(&D2D1_ELLIPSE { point: prev, radiusX: 3.75 * m, radiusY: 3.75 * m }, &rb);
+                            for s in 1..=steps {
+                                let a = start + span * (s as f32 / steps as f32);
+                                let cur = D2D_POINT_2F { x: cx + a.cos() * rrad, y: cy + a.sin() * rrad };
+                                d2d.rt.DrawLine(prev, cur, &rb, 7.5 * m, None);
+                                prev = cur;
+                            }
+                            d2d.rt.FillEllipse(&D2D1_ELLIPSE { point: prev, radiusX: 3.75 * m, radiusY: 3.75 * m }, &rb);
+                        }
+                    }
+                    if let Some(fmt) = text_fmt(&d2d.dw, 12.0 * m, it.font, true, 1) {
+                        let lbls = [
+                            format!("RAM  {}%", mem.dwMemoryLoad),
+                            format!("DISCO {}%", (disk_f * 100.0).round() as u32),
+                            format!("CPU  {}%", cpu_pct),
+                        ];
+                        for (k, txt) in lbls.iter().enumerate() {
+                            let ty = 24.0 * m + (k as f32) * 26.0 * m;
+                            let hs = HSTRING::from(txt);
+                            d2d.rt.DrawText(&hs, &fmt, &D2D_RECT_F { left: 112.0 * m, top: ty, right: wf - 12.0 * m, bottom: ty + 20.0 * m }, &fg_br, Default::default(), Default::default());
+                        }
+                    }
+                }
+                4 => {
                     // CPU / RAM / Batería
                     let cpu = sample_cpu();
                     let mut mem: MEMORYSTATUSEX = zeroed();
@@ -1247,7 +1401,8 @@ unsafe fn draw_one(
                     let ram_tot = mem.ullTotalPhys as f64 / (1024.0 * 1024.0 * 1024.0);
                     let mut bat: SYSTEM_POWER_STATUS = zeroed();
                     let bat_str = if GetSystemPowerStatus(&mut bat) != 0 && bat.BatteryLifePercent <= 100 {
-                        format!("  ·  BAT {}%", bat.BatteryLifePercent)
+                        let bolt = if bat.ACLineStatus == 1 { "⚡" } else { "" };
+                        format!("  ·  BAT {}%{bolt}", bat.BatteryLifePercent)
                     } else {
                         String::new()
                     };
@@ -1263,7 +1418,7 @@ unsafe fn draw_one(
                         d2d.rt.FillRoundedRectangle(&bar, &acc_br);
                     }
                 }
-                4 => {
+                5 => {
                     // Disco C:
                     let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
                     let root = w("C:\\");
@@ -1283,23 +1438,24 @@ unsafe fn draw_one(
                         d2d.rt.FillRoundedRectangle(&bar, &acc_br);
                     }
                 }
-                5 => {
-                    // Red
-                    let (rx, tx) = sample_net();
-                    draw_line(&format!("RED  ↓ {}   ·   ↑ {}", fmt_speed(rx), fmt_speed(tx)), 14.0, true, &fg_br, 8.0 * m, hf - 16.0 * m);
-                }
                 6 => {
-                    // Uptime
-                    let secs = GetTickCount64() / 1000;
-                    let days = secs / 86400;
-                    let hrs = (secs % 86400) / 3600;
-                    let mins = (secs % 3600) / 60;
-                    let up_s = if days > 0 {
-                        format!("UPTIME {days}d {hrs}h {mins}m")
+                    // Red en vivo (↓ / ↑ + IP local)
+                    let (rx, tx) = sample_net();
+                    let ip_opt = std::net::UdpSocket::bind("0.0.0.0:0")
+                        .and_then(|s| { s.connect("8.8.8.8:53")?; s.local_addr() })
+                        .ok()
+                        .map(|a| a.ip().to_string());
+                    let dot_c = if ip_opt.is_some() {
+                        D2D1_COLOR_F { r: 0.22, g: 0.88, b: 0.48, a: 0.96 * ca }
                     } else {
-                        format!("UPTIME {hrs}h {mins}m")
+                        D2D1_COLOR_F { r: 0.96, g: 0.30, b: 0.30, a: 0.96 * ca }
                     };
-                    draw_line(&up_s, 14.0, true, &fg_br, 8.0 * m, hf - 16.0 * m);
+                    if let Ok(db) = d2d.rt.CreateSolidColorBrush(&dot_c, None) {
+                        d2d.rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: 22.0 * m, y: 22.0 * m }, radiusX: 5.0 * m, radiusY: 5.0 * m }, &db);
+                    }
+                    let ip_txt = ip_opt.unwrap_or_else(|| "Sin conexión".to_string());
+                    draw_line(&format!("RED  ↓ {}   ·   ↑ {}", fmt_speed(rx), fmt_speed(tx)), 13.5, true, &fg_br, 10.0 * m, 22.0 * m);
+                    draw_line(&format!("IP local: {ip_txt}"), 11.5, false, &sub_br, 36.0 * m, 20.0 * m);
                 }
                 7 => {
                     // Calendario
@@ -1379,6 +1535,83 @@ unsafe fn draw_one(
                         note
                     };
                     draw_line(&show, 15.0, false, &fg_br, 8.0 * m, hf - 16.0 * m);
+                }
+                10..=13 => {
+                    let draw_bar = |bx: f32, by: f32, bw: f32, bh: f32, frac: f32| {
+                        let f = frac.clamp(0.0, 1.0);
+                        let bg = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: bx, top: by, right: bx + bw, bottom: by + bh }, radiusX: bh * 0.5, radiusY: bh * 0.5 };
+                        let trk_c = D2D1_COLOR_F {
+                            r: ((it.color >> 16) & 0xFF) as f32 / 255.0,
+                            g: ((it.color >> 8) & 0xFF) as f32 / 255.0,
+                            b: (it.color & 0xFF) as f32 / 255.0,
+                            a: 0.22 * ca,
+                        };
+                        if let Ok(tb) = d2d.rt.CreateSolidColorBrush(&trk_c, None) {
+                            d2d.rt.FillRoundedRectangle(&bg, &tb);
+                        }
+                        if f > 0.01 {
+                            let fg = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: bx, top: by, right: bx + bw * f, bottom: by + bh }, radiusX: bh * 0.5, radiusY: bh * 0.5 };
+                            d2d.rt.FillRoundedRectangle(&fg, &acc_br);
+                        }
+                    };
+                    match idx {
+                        10 => {
+                            let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+                            let mut mem: MEMORYSTATUSEX = zeroed();
+                            mem.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+                            let _ = GlobalMemoryStatusEx(&mut mem);
+                            let tot = (mem.ullTotalPhys as f64 / (1024.0 * 1024.0 * 1024.0)).round() as u64;
+                            let mins = GetTickCount64() / 60_000;
+                            draw_line("✦ ZENTH · WINDOWS x64", 13.0, true, &acc_br, 10.0 * m, 22.0 * m);
+                            draw_line(&format!("CPU: {cores} núcleos  ·  RAM: {tot} GB"), 12.0, false, &fg_br, 34.0 * m, 20.0 * m);
+                            draw_line(&format!("Uptime: {}h {}m  ·  Uso RAM: {}%", mins / 60, mins % 60, mem.dwMemoryLoad), 11.5, false, &sub_br, 56.0 * m, 20.0 * m);
+                        }
+                        11 => {
+                            let utc = GetSystemTime();
+                            let h = utc.wHour as i32;
+                            let min = utc.wMinute;
+                            let ny = (h - 5).rem_euclid(24);
+                            let mad = (h + 1).rem_euclid(24);
+                            let tok = (h + 9).rem_euclid(24);
+                            draw_line(&format!("NY {:02}:{:02}   ·   MAD {:02}:{:02}", ny, min, mad, min), 13.0, true, &fg_br, 10.0 * m, 22.0 * m);
+                            draw_line(&format!("UTC {:02}:{:02}   ·   TOK {:02}:{:02}", h, min, tok, min), 12.0, false, &sub_br, 36.0 * m, 20.0 * m);
+                        }
+                        12 => {
+                            let now_tk = GetTickCount64();
+                            if FOCUS_RUNNING {
+                                let el_s = ((now_tk.saturating_sub(FOCUS_LAST_TICK)) / 1000) as u32;
+                                if el_s > 0 {
+                                    FOCUS_REM_SECS = FOCUS_REM_SECS.saturating_sub(el_s);
+                                    FOCUS_LAST_TICK += (el_s as u64) * 1000;
+                                    if FOCUS_REM_SECS == 0 {
+                                        FOCUS_RUNNING = false;
+                                    }
+                                }
+                            }
+                            let rem = FOCUS_REM_SECS;
+                            let icon = if FOCUS_RUNNING { "⏸" } else { "▶" };
+                            let st_lbl = if FOCUS_RUNNING { "EN CURSO" } else if rem == 1500 { "LISTO" } else { "PAUSADO" };
+                            draw_line(&format!("{icon} ENFOQUE  {:02}:{:02}  ·  {st_lbl}", rem / 60, rem % 60), 12.5, true, &fg_br, 9.0 * m, 22.0 * m);
+                            draw_bar(14.0 * m, 35.0 * m, wf - 28.0 * m, 6.5 * m, (1500 - rem) as f32 / 1500.0);
+                            draw_line("Clic izq: Iniciar/Pausar  ·  Clic der: Reiniciar", 10.0, false, &sub_br, 45.0 * m, 16.0 * m);
+                        }
+                        13 => {
+                            let cx = 24.0 * m;
+                            let cy = hf * 0.5;
+                            let r = 6.5 * m;
+                            d2d.rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy - 1.5 * m }, radiusX: r, radiusY: r }, &acc_br, 1.8 * m, None);
+                            d2d.rt.DrawLine(D2D_POINT_2F { x: cx + r * 0.72, y: cy - 1.5 * m + r * 0.72 }, D2D_POINT_2F { x: cx + r * 1.45, y: cy - 1.5 * m + r * 1.45 }, &acc_br, 1.8 * m, None);
+                            if let Some(fmt) = text_fmt(&d2d.dw, 14.0 * m, it.font, false, 1) {
+                                let hs = HSTRING::from("Buscar apps, archivos o en la web...");
+                                d2d.rt.DrawText(&hs, &fmt, &D2D_RECT_F { left: 42.0 * m, top: 14.0 * m, right: wf - 84.0 * m, bottom: hf - 12.0 * m }, &sub_br, Default::default(), Default::default());
+                            }
+                            if let Some(fmt_k) = text_fmt(&d2d.dw, 11.0 * m, it.font, true, 2) {
+                                let hk = HSTRING::from("Clic · Win+S");
+                                d2d.rt.DrawText(&hk, &fmt_k, &D2D_RECT_F { left: wf - 84.0 * m, top: 16.0 * m, right: wf - 16.0 * m, bottom: hf - 12.0 * m }, &acc_br, Default::default(), Default::default());
+                            }
+                        }
+                        _ => {}
+                    }
                 }
                 _ => {}
             }

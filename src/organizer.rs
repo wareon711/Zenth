@@ -688,4 +688,58 @@ mod tests {
         assert!(matches_ignored("miproyecto", &parse_ignore_names("mi*")));
         assert!(!matches_ignored("foto.jpg", &parse_ignore_names("*.pdf")));
     }
+
+    #[test]
+    fn full_lifecycle_dry_run_execute_conflict_and_undo() {
+        let tmp = std::env::temp_dir().join(format!("zenth_org_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        fs::write(tmp.join("tarea.pdf"), b"pdf1").unwrap();
+        fs::write(tmp.join("render.blend"), b"3d").unwrap();
+        fs::write(tmp.join("cancion.flac"), b"audio").unwrap();
+        fs::write(tmp.join("codigo.rs"), b"fn main(){}").unwrap();
+        fs::write(tmp.join("raro.zenthcustom"), b"custom").unwrap();
+        fs::write(tmp.join("protegido.txt"), b"keep").unwrap();
+        fs::write(tmp.join("descarga.crdownload"), b"in_progress").unwrap();
+        fs::create_dir_all(tmp.join("Vacia")).unwrap();
+
+        let cfg = OrgCfg {
+            clean_empty: true,
+            move_dirs: false,
+            ignore_links: true,
+            fallback_ext: true,
+            by_date: false,
+            skip_conflict: false,
+            custom_rules: "pdf => Escuela".into(),
+            ignore_names: "protegido.txt".into(),
+        };
+
+        // 1) Dry run no debe mover nada en disco
+        let dry_json = run(&tmp, &cfg, true);
+        assert!(dry_json.contains("\"dry\":true"));
+        assert!(tmp.join("tarea.pdf").exists());
+        assert!(tmp.join("Vacia").exists());
+
+        // 2) Ejecución real mueve cada archivo a su categoría y borra carpeta vacía
+        let real_json = run(&tmp, &cfg, false);
+        assert!(real_json.contains("\"ok\":true"));
+        assert!(tmp.join("Escuela").join("tarea.pdf").exists());
+        assert!(!tmp.join("Vacia").exists());
+        // Archivos protegidos y descargas en curso nunca se tocan
+        assert!(tmp.join("protegido.txt").exists());
+        assert!(tmp.join("descarga.crdownload").exists());
+
+        // 3) Conflicto de nombre: renombra automáticamente a tarea_1.pdf
+        fs::write(tmp.join("tarea.pdf"), b"pdf2").unwrap();
+        let _ = run(&tmp, &cfg, false);
+        assert!(tmp.join("Escuela").join("tarea_1.pdf").exists());
+
+        // 4) Undo restaura la última tanda
+        let undo_json = undo();
+        assert!(undo_json.contains("\"ok\":true"));
+        assert!(tmp.join("tarea.pdf").exists());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

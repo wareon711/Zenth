@@ -4,7 +4,10 @@ target/
 *.res
 ui_profile/
 workshop_cache.json
+lively_cache.json
 config.txt
+folders.txt
 videos/
 updater.rs
+src/updater.rs
 version.json

@@ -16,12 +16,13 @@ use windows_sys::Win32::UI::Shell::{
     SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetWindowLongW,
-    GetWindowThreadProcessId, SendMessageTimeoutW, SendMessageW, SetWindowLongW, GWL_EXSTYLE,
-    HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_COMMAND, WM_SETTINGCHANGE, WS_EX_LAYERED,
+    EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongW,
+    GetWindowThreadProcessId, IsWindowVisible, IsZoomed, SendMessageTimeoutW, SendMessageW,
+    SetWindowLongW, GWL_EXSTYLE, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_COMMAND, WM_SETTINGCHANGE,
+    WS_EX_LAYERED,
 };
 
-const EXPLORER_TAP_DLL: &[u8] = include_bytes!("ExplorerTAP.dll");
+const EXPLORER_TAP_DLL: &[u8] = include_bytes!("../assets/ExplorerTAP.dll");
 
 // {5bcf9150-c28a-4ef2-913c-4c3ea2f5ead0}
 const IID_ITASKBAR_APPEARANCE_SERVICE: GUID = GUID {
@@ -58,7 +59,17 @@ pub struct TbCfg {
     pub border: bool, // mostrar línea superior
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub struct TbRules {
+    pub dynamic: bool,
+    pub desk: TbCfg,
+    pub max_win: TbCfg,
+    pub start_menu: TbCfg,
+    pub search_menu: TbCfg,
+}
+
 static TX: OnceLock<Sender<TbCfg>> = OnceLock::new();
+static RULES: std::sync::Mutex<Option<TbRules>> = std::sync::Mutex::new(None);
 static LAST_CMD: std::sync::Mutex<Option<TbCfg>> = std::sync::Mutex::new(None);
 
 fn w(s: &str) -> Vec<u16> {
@@ -204,7 +215,7 @@ unsafe fn apply_xaml(svc: *mut c_void, roots: &[HWND], cmd: TbCfg) {
                 let _ = set_bdr(svc, tb, bdr);
             }
             3 => {
-                let _ = set_app(svc, tb, 0, abgr);
+                let _ = set_app(svc, tb, 1, abgr);
                 let _ = set_bdr(svc, tb, bdr);
             }
             4 => {
@@ -301,6 +312,58 @@ pub unsafe fn force_apply(cfg: TbCfg) {
     apply(cfg);
 }
 
+unsafe fn detect_dynamic_cfg(r: &TbRules) -> TbCfg {
+    let fg = GetForegroundWindow();
+    if !fg.is_null() && IsWindowVisible(fg) != 0 {
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(fg, cls.as_mut_ptr(), 64) as usize;
+        let cname = String::from_utf16_lossy(&cls[..n]);
+        if cname == "Windows.UI.Core.CoreWindow" || cname.contains("StartMenu") {
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(fg, &mut pid);
+            if cname.contains("StartMenu") {
+                return r.start_menu;
+            }
+            // Check if SearchHost or StartMenuExperienceHost via title/class fallback
+            return r.start_menu;
+        }
+        if cname.contains("Search") {
+            return r.search_menu;
+        }
+        if IsZoomed(fg) != 0 && cname != "Progman" && cname != "WorkerW" {
+            return r.max_win;
+        }
+    }
+    r.desk
+}
+
+pub unsafe fn set_rules(rules: TbRules) {
+    let was_dyn = RULES.lock().map(|g| g.map(|x| x.dynamic).unwrap_or(false)).unwrap_or(false);
+    if let Ok(mut g) = RULES.lock() {
+        *g = Some(rules);
+    }
+    if rules.dynamic {
+        let cfg = detect_dynamic_cfg(&rules);
+        apply(cfg);
+        if !was_dyn {
+            std::thread::spawn(|| unsafe {
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(240));
+                    let cur = RULES.lock().ok().and_then(|g| *g);
+                    let Some(r) = cur else { break };
+                    if !r.dynamic {
+                        break;
+                    }
+                    let cfg = detect_dynamic_cfg(&r);
+                    apply(cfg);
+                }
+            });
+        }
+    } else {
+        apply(rules.desk);
+    }
+}
+
 /// Auto-ocultar barra de tareas estilo Lucent (SHAppBarMessage ABS_AUTOHIDE)
 pub unsafe fn set_autohide(enable: bool) {
     let main_tb = FindWindowW(w("Shell_TrayWnd").as_ptr(), null());
@@ -383,6 +446,42 @@ pub unsafe fn set_clock_sec(show: bool) {
         "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
         "ShowSecondsInSystemClock",
         if show { 1 } else { 0 },
+    );
+}
+
+/// Tamaño de la barra de tareas en Windows 11 (0 = Pequeña, 1 = Normal, 2 = Grande)
+pub unsafe fn set_tb_size(sz: u8) {
+    reg_dword(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "TaskbarSi",
+        sz.min(2) as u32,
+    );
+}
+
+/// Mostrar insignias (badges) de notificaciones en iconos
+pub unsafe fn set_tb_badges(show: bool) {
+    reg_dword(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "TaskbarBadges",
+        if show { 1 } else { 0 },
+    );
+}
+
+/// Botón "Mostrar escritorio" en la esquina de la barra
+pub unsafe fn set_tb_show_desk(show: bool) {
+    reg_dword(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "TaskbarSd",
+        if show { 1 } else { 0 },
+    );
+}
+
+/// Combinar botones de la barra (0 = Siempre, 1 = Cuando esté llena, 2 = Nunca)
+pub unsafe fn set_tb_combine(mode: u8) {
+    reg_dword(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "TaskbarGlomLevel",
+        mode.min(2) as u32,
     );
 }
 
