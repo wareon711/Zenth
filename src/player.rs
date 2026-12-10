@@ -510,7 +510,6 @@ struct RenderState {
     last_cap_cur: f64,
     bridging: bool,
     loop_wrapped: bool,
-    catchup_active: bool,
     handoff_start: Option<Instant>,
     bridge_start: Instant,
     bridge_dur: f64,
@@ -550,7 +549,6 @@ impl RenderState {
                 self.last_cap_cur = -1.0;
                 self.bridging = false;
                 self.loop_wrapped = false;
-                self.catchup_active = false;
                 self.handoff_start = None;
                 self.wrapped_pos_seen = false;
                 self.last_pts = -1;
@@ -574,15 +572,10 @@ impl RenderState {
                 }
                 if p {
                     if let Some(eng) = &self.active {
-                        if self.catchup_active {
-                            let _ = eng.SetPlaybackRate(self.speed.max(25) as f64 / 100.0);
-                            let _ = eng.SetMuted(self.volume == 0);
-                        }
                         let _ = eng.Pause();
                     }
                     self.bridging = false;
                     self.loop_wrapped = false;
-                    self.catchup_active = false;
                     self.handoff_start = None;
                     self.wrapped_pos_seen = false;
                     trim_process(&self.gpu);
@@ -615,7 +608,6 @@ impl RenderState {
                     self.last_cap_cur = -1.0;
                     self.bridging = false;
                     self.loop_wrapped = false;
-                    self.catchup_active = false;
                     self.handoff_start = None;
                     self.wrapped_pos_seen = false;
                 }
@@ -635,7 +627,6 @@ impl RenderState {
                 self.last_cap_cur = -1.0;
                 self.bridging = false;
                 self.loop_wrapped = false;
-                self.catchup_active = false;
                 self.handoff_start = None;
                 self.wrapped_pos_seen = false;
                 self.paused = true;
@@ -667,10 +658,9 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             last_cap_cur: -1.0,
             bridging: false,
             loop_wrapped: false,
-            catchup_active: false,
             handoff_start: None,
             bridge_start: Instant::now(),
-            bridge_dur: 0.22,
+            bridge_dur: 0.35,
             bridge_peak_cur: 0.0,
             wrapped_pos_seen: false,
             active: None,
@@ -726,68 +716,49 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                     let cur = eng.GetCurrentTime();
                     let elapsed = s.bridge_start.elapsed().as_secs_f64();
                     let b_secs = s.bridge_dur;
-                    // Stream B (caché) avanza siempre a 1.0x en tiempo real desde 0.00s durante todo el puente
-                    let max_cache_t = s.cache.last().map(|x| x.0).unwrap_or(0.35);
-                    let ring_t = (elapsed * rate).min(max_cache_t);
 
                     if !s.wrapped_pos_seen && cur + 0.35 < s.bridge_peak_cur {
                         s.wrapped_pos_seen = true;
-                        s.loop_wrapped = true;
-                        if !s.catchup_active && cur + 0.04 < ring_t {
-                            let _ = eng.SetPlaybackRate((rate * 2.2).min(3.5));
-                            if s.volume > 0 {
-                                let _ = eng.SetMuted(true);
-                            }
-                            s.catchup_active = true;
-                        }
                     }
-
-                    // Cuando el motor ya alcanzó el timestamp exacto de la caché, restaurar velocidad e iniciar entrega
-                    if s.loop_wrapped && s.handoff_start.is_none() && (cur + 0.025 >= ring_t || ring_t >= max_cache_t - 0.01) {
-                        if s.catchup_active {
-                            let _ = eng.SetPlaybackRate(rate);
-                            let _ = eng.SetMuted(s.volume == 0);
-                            s.catchup_active = false;
-                        }
-                        if let Some(pts) = tick_video(eng, s.last_pts) {
-                            s.last_pts = pts;
-                            if let Some((src, dst)) = calc_rects(eng, s.sw, s.sh, s.fit) {
-                                let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
-                                let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
-                                if eng.TransferVideoFrame(&b.tex_live, Some(&src), &dst, border).is_ok() {
+                    if let Some(pts) = tick_video(eng, s.last_pts) {
+                        s.last_pts = pts;
+                        if let Some((src, dst)) = calc_rects(eng, s.sw, s.sh, s.fit) {
+                            let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
+                            let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
+                            if eng.TransferVideoFrame(&b.tex_live, Some(&src), &dst, border).is_ok()
+                                && (s.wrapped_pos_seen || cur + 0.35 < s.bridge_peak_cur)
+                            {
+                                s.wrapped_pos_seen = true;
+                                s.loop_wrapped = true;
+                                if s.handoff_start.is_none() {
                                     s.handoff_start = Some(Instant::now());
                                 }
                             }
                         }
-                    } else if let Some(pts) = tick_video(eng, s.last_pts) {
-                        s.last_pts = pts;
-                        if !s.loop_wrapped || !s.catchup_active {
-                            if let Some((src, dst)) = calc_rects(eng, s.sw, s.sh, s.fit) {
-                                let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
-                                let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
-                                let _ = eng.TransferVideoFrame(&b.tex_live, Some(&src), &dst, border);
-                            }
-                        }
                     }
 
-                    let handoff_done = s.handoff_start.map(|h| h.elapsed().as_secs_f64() >= 0.05).unwrap_or(false);
-                    if elapsed > 1.10 || (s.loop_wrapped && elapsed >= b_secs && handoff_done) {
-                        if s.catchup_active {
-                            let _ = eng.SetPlaybackRate(rate);
-                            let _ = eng.SetMuted(s.volume == 0);
-                        }
+                    let handoff_done = s.handoff_start.map(|h| h.elapsed().as_secs_f64() >= 0.06).unwrap_or(false);
+                    if elapsed > 0.90 || (s.loop_wrapped && elapsed >= b_secs && handoff_done) {
                         s.bridging = false;
                         s.loop_wrapped = false;
-                        s.catchup_active = false;
                         s.wrapped_pos_seen = false;
                         s.handoff_start = None;
                         continue;
                     }
 
                     let alpha = if let Some(h) = s.handoff_start {
-                        (1.0 - (h.elapsed().as_secs_f64() / 0.05)).clamp(0.0, 1.0) as f32
+                        if elapsed >= b_secs {
+                            (1.0 - (h.elapsed().as_secs_f64() / 0.06)).clamp(0.0, 1.0) as f32
+                        } else {
+                            (elapsed / b_secs).clamp(0.0, 1.0) as f32
+                        }
                     } else {
                         (elapsed / b_secs).clamp(0.0, 1.0) as f32
+                    };
+                    let ring_t = if s.loop_wrapped {
+                        cur.clamp(0.0, 0.35)
+                    } else {
+                        ((elapsed - b_secs).clamp(0.0, 0.06)) * rate
                     };
                     if let (Some(srv_cache), Ok(back)) = (
                         cache_srv_at(&s.cache, ring_t),
@@ -801,7 +772,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                     continue;
                 } else {
                     s.bridging = false;
-                    s.catchup_active = false;
                 }
             }
 
@@ -814,9 +784,9 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
                         let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
                         let cur = if !s.is_still { eng.GetCurrentTime() } else { 999.0 };
-                        let max_win = 0.65 * rate.max(1.0);
-                        let min_step = if s.sw > 2560 { 0.036 * rate } else { 0.025 * rate };
-                        let max_frames = if s.sw > 2560 { 18 } else { 26 };
+                        let max_win = 0.40 * rate.max(1.0);
+                        let min_step = if s.sw > 2560 { 0.032 * rate } else { 0.022 * rate };
+                        let max_frames = if s.sw > 2560 { 12 } else { 18 };
                         let capture_cache = !s.is_still && !s.cache_done && s.bridge.is_some() && cur <= max_win + 0.1;
                         if capture_cache {
                             if let Some(b) = &s.bridge {
@@ -848,14 +818,13 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         if eng.TransferVideoFrame(&back, Some(&src), &dst, border).is_ok() {
                             s.last_pts = pts;
                             let dur = eng.GetDuration();
-                            if !s.is_still && s.cache_done && !s.cache.is_empty() && !s.paused && dur.is_finite() && dur > 0.7 && cur > 0.45 {
-                                let b_secs = ((dur / rate) * 0.18).min(0.22);
+                            if !s.is_still && s.cache_done && !s.cache.is_empty() && !s.paused && dur.is_finite() && dur > 0.9 && cur > 0.45 {
+                                let b_secs = ((dur / rate) * 0.22).min(0.35);
                                 if dur - cur <= b_secs * rate {
                                     if let Some(b) = &s.bridge {
                                         s.gpu.ctx.CopyResource(&b.tex_live, &back);
                                         s.bridging = true;
                                         s.loop_wrapped = false;
-                                        s.catchup_active = false;
                                         s.wrapped_pos_seen = false;
                                         s.handoff_start = None;
                                         s.bridge_start = Instant::now();
