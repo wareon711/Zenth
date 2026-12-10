@@ -14,9 +14,20 @@ use windows::Win32::Graphics::Direct3D11::{
     ID3D11PixelShader, ID3D11RenderTargetView, ID3D11SamplerState, ID3D11ShaderResourceView,
     ID3D11Texture2D, ID3D11VertexShader, D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_RENDER_TARGET,
     D3D11_BIND_SHADER_RESOURCE, D3D11_BUFFER_DESC, D3D11_COMPARISON_NEVER,
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
-    D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_SAMPLER_DESC, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
-    D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_USAGE_DEFAULT, D3D11_VIEWPORT,
+    D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+    D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ, D3D11_SAMPLER_DESC,
+    D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_USAGE_DEFAULT,
+    D3D11_USAGE_STAGING, D3D11_VIEWPORT,
+};
+use windows::Win32::Graphics::Imaging::{
+    CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, GUID_WICPixelFormat32bppBGRA,
+    IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapEncoderNoCache,
+    WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
+};
+use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, STATFLAG_NONAME,
+    STATSTG, STREAM_SEEK_SET,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
@@ -32,9 +43,6 @@ use windows::Win32::Media::MediaFoundation::{
     MFCreateAttributes, MFCreateDXGIDeviceManager, MFStartup, MFVideoNormalizedRect,
     MFSTARTUP_NOSOCKET, MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_DXGI_MANAGER,
     MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, MF_VERSION,
-};
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
 
 enum Cmd {
@@ -206,8 +214,70 @@ struct Bridge {
     ps: ID3D11PixelShader,
     samp: ID3D11SamplerState,
     cb: ID3D11Buffer,
-    tex_live: ID3D11Texture2D,
-    srv_live: ID3D11ShaderResourceView,
+    wic: IWICImagingFactory,
+    tex_live: Option<ID3D11Texture2D>,
+    srv_live: Option<ID3D11ShaderResourceView>,
+    tex_cache: Option<ID3D11Texture2D>,
+    srv_cache: Option<ID3D11ShaderResourceView>,
+    staging: Option<ID3D11Texture2D>,
+    last_idx: Option<usize>,
+}
+
+impl Bridge {
+    unsafe fn ensure_live(&mut self, device: &ID3D11Device, sw: i32, sh: i32) -> bool {
+        if self.tex_live.is_some() && self.srv_live.is_some() {
+            return true;
+        }
+        if let Some((t, s)) = create_tex_srv(device, sw, sh, true) {
+            self.tex_live = Some(t);
+            self.srv_live = Some(s);
+            true
+        } else {
+            false
+        }
+    }
+
+    unsafe fn ensure_cache_tex(&mut self, device: &ID3D11Device, sw: i32, sh: i32) -> bool {
+        if self.tex_cache.is_some() && self.srv_cache.is_some() {
+            return true;
+        }
+        if let Some((t, s)) = create_tex_srv(device, sw, sh, false) {
+            self.tex_cache = Some(t);
+            self.srv_cache = Some(s);
+            true
+        } else {
+            false
+        }
+    }
+
+    unsafe fn ensure_staging(&mut self, device: &ID3D11Device, sw: i32, sh: i32) -> Option<&ID3D11Texture2D> {
+        if self.staging.is_none() {
+            let tdesc = D3D11_TEXTURE2D_DESC {
+                Width: sw.max(1) as u32,
+                Height: sh.max(1) as u32,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Usage: D3D11_USAGE_STAGING,
+                CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                ..Default::default()
+            };
+            let mut tex = None;
+            device.CreateTexture2D(&tdesc, None, Some(&mut tex)).ok()?;
+            self.staging = tex;
+        }
+        self.staging.as_ref()
+    }
+
+    fn release_work(&mut self) {
+        self.tex_live = None;
+        self.srv_live = None;
+        self.tex_cache = None;
+        self.srv_cache = None;
+        self.staging = None;
+        self.last_idx = None;
+    }
 }
 
 unsafe fn create_tex_srv(device: &ID3D11Device, sw: i32, sh: i32, rt: bool) -> Option<(ID3D11Texture2D, ID3D11ShaderResourceView)> {
@@ -235,7 +305,7 @@ unsafe fn create_tex_srv(device: &ID3D11Device, sw: i32, sh: i32, rt: bool) -> O
     Some((tex, srv?))
 }
 
-unsafe fn create_bridge(device: &ID3D11Device, sw: i32, sh: i32) -> Option<Bridge> {
+unsafe fn create_bridge(device: &ID3D11Device) -> Option<Bridge> {
     let mut vs = None;
     let mut ps = None;
     device.CreateVertexShader(VS_BC, None, Some(&mut vs)).ok()?;
@@ -259,8 +329,91 @@ unsafe fn create_bridge(device: &ID3D11Device, sw: i32, sh: i32) -> Option<Bridg
     };
     let mut cb = None;
     device.CreateBuffer(&cdesc, None, Some(&mut cb)).ok()?;
-    let (tex_live, srv_live) = create_tex_srv(device, sw, sh, true)?;
-    Some(Bridge { vs: vs?, ps: ps?, samp: samp?, cb: cb?, tex_live, srv_live })
+    let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    Some(Bridge {
+        vs: vs?,
+        ps: ps?,
+        samp: samp?,
+        cb: cb?,
+        wic,
+        tex_live: None,
+        srv_live: None,
+        tex_cache: None,
+        srv_cache: None,
+        staging: None,
+        last_idx: None,
+    })
+}
+
+unsafe fn encode_bgra_jpeg(wic: &IWICImagingFactory, data: *const u8, pitch: u32, w: u32, h: u32) -> Option<Vec<u8>> {
+    let stream = CreateStreamOnHGlobal(Default::default(), true).ok()?;
+    let enc = wic.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null()).ok()?;
+    enc.Initialize(&stream, WICBitmapEncoderNoCache).ok()?;
+    let mut frame = None;
+    enc.CreateNewFrame(&mut frame, std::ptr::null_mut()).ok()?;
+    let frame = frame?;
+    frame.Initialize(None).ok()?;
+    frame.SetSize(w, h).ok()?;
+    let mut fmt = GUID_WICPixelFormat32bppBGRA;
+    frame.SetPixelFormat(&mut fmt).ok()?;
+    let slice = std::slice::from_raw_parts(data, (pitch * h) as usize);
+    frame.WritePixels(h, pitch, slice).ok()?;
+    frame.Commit().ok()?;
+    enc.Commit().ok()?;
+
+    let mut stat = STATSTG::default();
+    stream.Stat(&mut stat, STATFLAG_NONAME).ok()?;
+    let len = stat.cbSize as usize;
+    if len == 0 {
+        return None;
+    }
+    let _ = stream.Seek(0, STREAM_SEEK_SET, None);
+    let mut out = vec![0u8; len];
+    let mut read = 0u32;
+    let _ = stream.Read(out.as_mut_ptr() as *mut _, len as u32, Some(&mut read));
+    out.truncate(read as usize);
+    Some(out)
+}
+
+unsafe fn decode_jpeg_to_tex(
+    wic: &IWICImagingFactory,
+    ctx: &ID3D11DeviceContext,
+    tex: &ID3D11Texture2D,
+    jpg: &[u8],
+    w: u32,
+    h: u32,
+) -> bool {
+    let Ok(stream) = CreateStreamOnHGlobal(Default::default(), true) else { return false };
+    let mut written = 0u32;
+    if stream.Write(jpg.as_ptr() as *const _, jpg.len() as u32, Some(&mut written)).is_err() {
+        return false;
+    }
+    let _ = stream.Seek(0, STREAM_SEEK_SET, None);
+    let Ok(dec) = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand) else {
+        return false;
+    };
+    let Ok(frame) = dec.GetFrame(0) else { return false };
+    let Ok(conv) = wic.CreateFormatConverter() else { return false };
+    if conv
+        .Initialize(
+            &frame,
+            &GUID_WICPixelFormat32bppBGRA,
+            WICBitmapDitherTypeNone,
+            None,
+            0.0,
+            WICBitmapPaletteTypeMedianCut,
+        )
+        .is_err()
+    {
+        return false;
+    }
+    let stride = w * 4;
+    let mut buf = vec![0u8; (stride * h) as usize];
+    if conv.CopyPixels(std::ptr::null(), stride, &mut buf).is_err() {
+        return false;
+    }
+    ctx.UpdateSubresource(tex, 0, None, buf.as_ptr() as *const _, stride, 0);
+    true
 }
 
 unsafe fn draw_mix(
@@ -295,17 +448,17 @@ unsafe fn draw_mix(
     gpu.ctx.PSSetShaderResources(0, Some(&[None, None]));
 }
 
-fn cache_srv_at(cache: &[(f64, ID3D11ShaderResourceView)], t: f64) -> Option<&ID3D11ShaderResourceView> {
+fn cache_idx_at(cache: &[(f64, Vec<u8>)], t: f64) -> Option<usize> {
     if cache.is_empty() {
         return None;
     }
-    let mut best = &cache[0].1;
+    let mut best = 0usize;
     let mut best_d = (cache[0].0 - t).abs();
-    for (ct, srv) in &cache[1..] {
+    for (i, (ct, _)) in cache.iter().enumerate().skip(1) {
         let d = (*ct - t).abs();
         if d < best_d {
             best_d = d;
-            best = srv;
+            best = i;
         }
     }
     Some(best)
@@ -505,7 +658,7 @@ struct RenderState {
     gpu: Gpu,
     sc: Option<IDXGISwapChain1>,
     bridge: Option<Bridge>,
-    cache: Vec<(f64, ID3D11ShaderResourceView)>,
+    cache: Vec<(f64, Vec<u8>)>,
     cache_done: bool,
     last_cap_cur: f64,
     bridging: bool,
@@ -560,7 +713,7 @@ impl RenderState {
                     self.bridge = None;
                 }
                 if !self.is_still && self.bridge.is_none() {
-                    self.bridge = create_bridge(&self.gpu.device, sw, sh);
+                    self.bridge = create_bridge(&self.gpu.device);
                 }
                 self.last_url = format!("file:///{}", path.to_string_lossy().replace('\\', "/"));
                 self.active = create_engine(&self.gpu, &self.last_url, speed, volume, true);
@@ -578,10 +731,13 @@ impl RenderState {
                     self.loop_wrapped = false;
                     self.handoff_start = None;
                     self.wrapped_pos_seen = false;
+                    if let Some(b) = &mut self.bridge {
+                        b.release_work();
+                    }
                     trim_process(&self.gpu);
                 } else if !self.is_still {
                     if self.bridge.is_none() {
-                        self.bridge = create_bridge(&self.gpu.device, self.sw, self.sh);
+                        self.bridge = create_bridge(&self.gpu.device);
                     }
                     if let Some(eng) = &self.active {
                         let _ = eng.Play();
@@ -604,6 +760,9 @@ impl RenderState {
                 self.volume = volume;
                 if fit_changed {
                     self.cache.clear();
+                    if let Some(b) = &mut self.bridge {
+                        b.release_work();
+                    }
                     self.cache_done = false;
                     self.last_cap_cur = -1.0;
                     self.bridging = false;
@@ -712,7 +871,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             let rate = (s.speed.max(25) as f64) / 100.0;
 
             if s.bridging {
-                if let (Some(eng), Some(swap), Some(b)) = (&s.active, &s.sc, &s.bridge) {
+                if let (Some(eng), Some(swap), Some(b)) = (&s.active, &s.sc, &mut s.bridge) {
                     let cur = eng.GetCurrentTime();
                     let elapsed = s.bridge_start.elapsed().as_secs_f64();
                     let b_secs = s.bridge_dur;
@@ -722,16 +881,20 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                     }
                     if let Some(pts) = tick_video(eng, s.last_pts) {
                         s.last_pts = pts;
-                        if let Some((src, dst)) = calc_rects(eng, s.sw, s.sh, s.fit) {
-                            let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
-                            let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
-                            if eng.TransferVideoFrame(&b.tex_live, Some(&src), &dst, border).is_ok()
-                                && (s.wrapped_pos_seen || cur + 0.35 < s.bridge_peak_cur)
-                            {
-                                s.wrapped_pos_seen = true;
-                                s.loop_wrapped = true;
-                                if s.handoff_start.is_none() {
-                                    s.handoff_start = Some(Instant::now());
+                        if b.ensure_live(&s.gpu.device, s.sw, s.sh) {
+                            if let Some((src, dst)) = calc_rects(eng, s.sw, s.sh, s.fit) {
+                                let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
+                                let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
+                                if let Some(tl) = &b.tex_live {
+                                    if eng.TransferVideoFrame(tl, Some(&src), &dst, border).is_ok()
+                                        && (s.wrapped_pos_seen || cur + 0.35 < s.bridge_peak_cur)
+                                    {
+                                        s.wrapped_pos_seen = true;
+                                        s.loop_wrapped = true;
+                                        if s.handoff_start.is_none() {
+                                            s.handoff_start = Some(Instant::now());
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -743,6 +906,7 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         s.loop_wrapped = false;
                         s.wrapped_pos_seen = false;
                         s.handoff_start = None;
+                        b.release_work();
                         trim_process(&s.gpu);
                         continue;
                     }
@@ -757,16 +921,30 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         (elapsed / b_secs).clamp(0.0, 1.0) as f32
                     };
                     let ring_t = if s.loop_wrapped {
-                        cur.clamp(0.0, 0.35)
+                        cur.clamp(0.0, 0.38)
                     } else {
                         ((elapsed - b_secs).clamp(0.0, 0.06)) * rate
                     };
-                    if let (Some(srv_cache), Ok(back)) = (
-                        cache_srv_at(&s.cache, ring_t),
-                        swap.GetBuffer::<ID3D11Texture2D>(0),
-                    ) {
-                        draw_mix(&s.gpu, b, &b.srv_live, srv_cache, &back, s.sw, s.sh, alpha);
-                        let _ = swap.Present(1, DXGI_PRESENT(0));
+                    if b.ensure_live(&s.gpu.device, s.sw, s.sh) && b.ensure_cache_tex(&s.gpu.device, s.sw, s.sh) {
+                        if let Some(idx) = cache_idx_at(&s.cache, ring_t) {
+                            if b.last_idx != Some(idx) {
+                                if let Some(tc) = &b.tex_cache {
+                                    if decode_jpeg_to_tex(&b.wic, &s.gpu.ctx, tc, &s.cache[idx].1, s.sw as u32, s.sh as u32) {
+                                        b.last_idx = Some(idx);
+                                    }
+                                }
+                            }
+                        }
+                        if let (Some(srv_live), Some(srv_cache), Ok(back)) = (
+                            &b.srv_live,
+                            &b.srv_cache,
+                            swap.GetBuffer::<ID3D11Texture2D>(0),
+                        ) {
+                            draw_mix(&s.gpu, b, srv_live, srv_cache, &back, s.sw, s.sh, alpha);
+                            let _ = swap.Present(1, DXGI_PRESENT(0));
+                        } else {
+                            std::thread::sleep(Duration::from_millis(3));
+                        }
                     } else {
                         std::thread::sleep(Duration::from_millis(3));
                     }
@@ -785,24 +963,31 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
                         let border = if s.fit == 1 { Some(&bg as *const _) } else { None };
                         let cur = if !s.is_still { eng.GetCurrentTime() } else { 999.0 };
-                        let max_win = 0.40 * rate.max(1.0);
-                        let min_step = if s.sw > 2560 { 0.032 * rate } else { 0.022 * rate };
-                        let max_frames = if s.sw > 2560 { 12 } else { 18 };
+                        let max_win = 0.36 * rate.max(1.0);
+                        let min_step = 0.030 * rate;
+                        let max_frames = 12usize;
                         let capture_cache = !s.is_still && !s.cache_done && s.bridge.is_some() && cur <= max_win + 0.1;
                         if capture_cache {
-                            if let Some(b) = &s.bridge {
-                                if eng.TransferVideoFrame(&b.tex_live, Some(&src), &dst, border).is_ok() {
-                                    s.gpu.ctx.CopyResource(&back, &b.tex_live);
+                            if let Some(b) = &mut s.bridge {
+                                if eng.TransferVideoFrame(&back, Some(&src), &dst, border).is_ok() {
                                     if s.cache.len() < max_frames && cur <= max_win {
                                         if s.last_cap_cur < 0.0 || (cur - s.last_cap_cur) >= min_step {
-                                            if let Some((ctex, csrv)) = create_tex_srv(&s.gpu.device, s.sw, s.sh, false) {
-                                                s.gpu.ctx.CopyResource(&ctex, &b.tex_live);
-                                                s.cache.push((cur, csrv));
-                                                s.last_cap_cur = cur;
+                                            let wic = b.wic.clone();
+                                            if let Some(stg) = b.ensure_staging(&s.gpu.device, s.sw, s.sh) {
+                                                s.gpu.ctx.CopyResource(stg, &back);
+                                                let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+                                                if s.gpu.ctx.Map(stg, 0, D3D11_MAP_READ, 0, Some(&mut mapped)).is_ok() {
+                                                    if let Some(jpg) = encode_bgra_jpeg(&wic, mapped.pData as *const u8, mapped.RowPitch, s.sw as u32, s.sh as u32) {
+                                                        s.cache.push((cur, jpg));
+                                                        s.last_cap_cur = cur;
+                                                    }
+                                                    s.gpu.ctx.Unmap(stg, 0);
+                                                }
                                             }
                                         }
                                     } else if !s.cache.is_empty() {
                                         s.cache_done = true;
+                                        b.release_work();
                                         trim_process(&s.gpu);
                                     }
                                     s.last_pts = pts;
@@ -822,15 +1007,19 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                             if !s.is_still && s.cache_done && !s.cache.is_empty() && !s.paused && dur.is_finite() && dur > 0.9 && cur > 0.45 {
                                 let b_secs = ((dur / rate) * 0.22).min(0.35);
                                 if dur - cur <= b_secs * rate {
-                                    if let Some(b) = &s.bridge {
-                                        s.gpu.ctx.CopyResource(&b.tex_live, &back);
-                                        s.bridging = true;
-                                        s.loop_wrapped = false;
-                                        s.wrapped_pos_seen = false;
-                                        s.handoff_start = None;
-                                        s.bridge_start = Instant::now();
-                                        s.bridge_dur = b_secs;
-                                        s.bridge_peak_cur = cur;
+                                    if let Some(b) = &mut s.bridge {
+                                        if b.ensure_live(&s.gpu.device, s.sw, s.sh) {
+                                            if let Some(tl) = &b.tex_live {
+                                                s.gpu.ctx.CopyResource(tl, &back);
+                                            }
+                                            s.bridging = true;
+                                            s.loop_wrapped = false;
+                                            s.wrapped_pos_seen = false;
+                                            s.handoff_start = None;
+                                            s.bridge_start = Instant::now();
+                                            s.bridge_dur = b_secs;
+                                            s.bridge_peak_cur = cur;
+                                        }
                                     }
                                 }
                             }
