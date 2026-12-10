@@ -287,7 +287,6 @@ struct RenderState {
     volume: u32,
     paused: bool,
     last_pts: i64,
-    frames_drawn: u32,
 }
 
 impl RenderState {
@@ -302,7 +301,6 @@ impl RenderState {
                 self.volume = volume;
                 self.paused = false;
                 self.last_pts = -1;
-                self.frames_drawn = 0;
                 self.saved_pos = 0.0;
                 self.is_still = is_still_ext(&path);
                 if self.sc.is_none() {
@@ -380,7 +378,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             volume: 0,
             paused: false,
             last_pts: -1,
-            frames_drawn: 0,
         };
 
         loop {
@@ -412,20 +409,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             }
 
             if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
-                // Reinicio anticipado antes de EOF para evitar el flush/parpadeo interno de Media Foundation
-                if !s.is_still && !eng.IsSeeking().as_bool() {
-                    let dur = eng.GetDuration();
-                    let cur = eng.GetCurrentTime();
-                    if dur.is_finite() && dur > 1.2 && cur >= dur - 0.06 {
-                        let _ = eng.SetCurrentTime(0.0);
-                        std::thread::sleep(Duration::from_millis(8));
-                        continue;
-                    }
-                }
-                if eng.IsSeeking().as_bool() || !eng.HasVideo().as_bool() {
-                    std::thread::sleep(Duration::from_millis(8));
-                    continue;
-                }
                 let pts = eng.OnVideoStreamTick().unwrap_or(-1);
                 if pts >= 0 && pts != s.last_pts {
                     if let (Some((src, dst)), Ok(back)) = (
@@ -437,10 +420,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         if eng.TransferVideoFrame(&back, Some(&src), &dst, Some(&bg)).is_ok() {
                             s.last_pts = pts;
                             let _ = swap.Present(1, DXGI_PRESENT(0));
-                            s.frames_drawn = s.frames_drawn.wrapping_add(1);
-                            if s.frames_drawn == 45 || (s.frames_drawn > 0 && s.frames_drawn % 1800 == 0) {
-                                trim_process(&s.gpu);
-                            }
                             if s.is_still {
                                 shutdown_engine(&mut s.active);
                                 trim_process(&s.gpu);
@@ -451,8 +430,8 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         }
                     }
                 } else {
-                    // Espera eficiente (~60 Hz máx) para reducir consumo de CPU y GPU
-                    std::thread::sleep(Duration::from_millis(16));
+                    // Espera corta (4 ms) para no perder nunca un VSync de 60 Hz y evitar tirones
+                    std::thread::sleep(Duration::from_millis(4));
                 }
             }
         }
