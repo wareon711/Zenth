@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use windows::core::{implement, BSTR, Interface};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct3D::{
@@ -31,7 +31,7 @@ use windows::Win32::Media::MediaFoundation::{
     IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, IMFDXGIDeviceManager, MFARGB,
     MFCreateAttributes, MFCreateDXGIDeviceManager, MFStartup, MFVideoNormalizedRect,
     MFSTARTUP_NOSOCKET, MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_DXGI_MANAGER,
-    MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, MF_VERSION,
+    MF_MEDIA_ENGINE_REAL_TIME_MODE, MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, MF_VERSION,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
@@ -201,8 +201,8 @@ unsafe fn create_engine(gpu: &Gpu, url: &str, speed: u32, volume: u32, autoplay:
     let notify: IMFMediaEngineNotify = Notify.into();
     attrs.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify).ok()?;
 
-    let engine = factory.CreateInstance(0, &attrs).ok()?;
-    let _ = engine.SetLoop(false);
+    let engine = factory.CreateInstance(MF_MEDIA_ENGINE_REAL_TIME_MODE.0 as u32, &attrs).ok()?;
+    let _ = engine.SetLoop(true);
     let _ = engine.SetAutoPlay(autoplay);
     let _ = engine.SetPlaybackRate(speed as f64 / 100.0);
     if autoplay {
@@ -295,9 +295,9 @@ struct RenderState {
     gpu: Gpu,
     sc: Option<IDXGISwapChain1>,
     active: Option<IMFMediaEngine>,
-    standby: Option<IMFMediaEngine>,
     last_url: String,
     is_still: bool,
+    trim_frames: u32,
     saved_pos: f64,
     sw: i32,
     sh: i32,
@@ -305,11 +305,6 @@ struct RenderState {
     speed: u32,
     volume: u32,
     paused: bool,
-    standby_ready: bool,
-    standby_seeking0: bool,
-    preroll_started: bool,
-    reset_at: Option<Instant>,
-    last_frame_at: Instant,
     last_pts: i64,
 }
 
@@ -318,18 +313,13 @@ impl RenderState {
         match cmd {
             Cmd::Play { wall, path, sw, sh, fit, speed, volume } => {
                 shutdown_engine(&mut self.active);
-                shutdown_engine(&mut self.standby);
                 self.sw = sw;
                 self.sh = sh;
                 self.fit = fit;
                 self.speed = speed;
                 self.volume = volume;
                 self.paused = false;
-                self.standby_ready = false;
-                self.standby_seeking0 = false;
-                self.preroll_started = false;
-                self.reset_at = None;
-                self.last_frame_at = Instant::now();
+                self.trim_frames = 0;
                 self.last_pts = -1;
                 self.saved_pos = 0.0;
                 self.is_still = is_still_ext(&path);
@@ -338,10 +328,6 @@ impl RenderState {
                 }
                 self.last_url = format!("file:///{}", path.to_string_lossy().replace('\\', "/"));
                 self.active = create_engine(&self.gpu, &self.last_url, speed, volume, true);
-                if !self.is_still {
-                    // Segundo motor silenciado: decodifica el fotograma 0 y se pausa listo para el relevo sin transición
-                    self.standby = create_engine(&self.gpu, &self.last_url, speed, 0, true);
-                }
             }
             Cmd::Pause(p) => {
                 self.paused = p;
@@ -352,12 +338,6 @@ impl RenderState {
                     if let Some(eng) = &self.active {
                         let _ = eng.Pause();
                     }
-                    if let Some(eng) = &self.standby {
-                        let _ = eng.Pause();
-                    }
-                    self.preroll_started = false;
-                    self.standby_seeking0 = false;
-                    self.reset_at = None;
                     trim_process(&self.gpu);
                 } else if !self.is_still {
                     if let Some(eng) = &self.active {
@@ -371,17 +351,7 @@ impl RenderState {
                         }
                         self.active = eng;
                     }
-                    if self.standby.is_none() && !self.last_url.is_empty() {
-                        self.standby = create_engine(&self.gpu, &self.last_url, self.speed, 0, true);
-                        self.standby_ready = false;
-                        self.standby_seeking0 = false;
-                        self.preroll_started = false;
-                        self.reset_at = None;
-                    } else if !self.standby_ready {
-                        if let Some(eng) = &self.standby {
-                            let _ = eng.Play();
-                        }
-                    }
+                    self.trim_frames = 0;
                 }
             }
             Cmd::Apply { fit, speed, volume } => {
@@ -393,20 +363,13 @@ impl RenderState {
                     let _ = eng.SetMuted(volume == 0);
                     let _ = eng.SetVolume(volume as f64 / 100.0);
                 }
-                if let Some(eng) = &self.standby {
-                    let _ = eng.SetPlaybackRate(speed as f64 / 100.0);
-                }
             }
             Cmd::Stop => {
                 shutdown_engine(&mut self.active);
-                shutdown_engine(&mut self.standby);
                 self.last_url.clear();
                 self.sc = None;
                 self.paused = true;
-                self.standby_ready = false;
-                self.standby_seeking0 = false;
-                self.preroll_started = false;
-                self.reset_at = None;
+                self.trim_frames = 0;
                 trim_process(&self.gpu);
             }
         }
@@ -431,9 +394,9 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             gpu,
             sc: None,
             active: None,
-            standby: None,
             last_url: String::new(),
             is_still: false,
+            trim_frames: 0,
             saved_pos: 0.0,
             sw: 1920,
             sh: 1080,
@@ -441,14 +404,8 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             speed: 100,
             volume: 0,
             paused: false,
-            standby_ready: false,
-            standby_seeking0: false,
-            preroll_started: false,
-            reset_at: None,
-            last_frame_at: Instant::now(),
             last_pts: -1,
         };
-        const PREROLL_SECS: f64 = 0.017;
 
         loop {
             while let Ok(cmd) = rx.try_recv() {
@@ -464,7 +421,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                                 s.saved_pos = eng.GetCurrentTime();
                             }
                             shutdown_engine(&mut s.active);
-                            shutdown_engine(&mut s.standby);
                             trim_process(&s.gpu);
                         }
                         Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -476,75 +432,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                     }
                 }
                 continue;
-            }
-
-            // Reinicio diferido del motor saliente: evita contención de decodificador justo en el corte del loop
-            if let Some(at) = s.reset_at {
-                if Instant::now() >= at {
-                    s.reset_at = None;
-                    if let Some(stb) = &s.standby {
-                        let _ = stb.SetCurrentTime(0.0);
-                        s.standby_seeking0 = true;
-                    }
-                }
-            }
-
-            // Precalentar el segundo motor y fijarlo en el fotograma 0 exacto (0.000s) mientras está en pausa
-            if !s.is_still && !s.standby_ready && s.reset_at.is_none() && !s.paused {
-                if let Some(stb) = &s.standby {
-                    if s.standby_seeking0 {
-                        if !stb.IsSeeking().as_bool() && stb.GetReadyState() >= 3 {
-                            s.standby_ready = true;
-                            s.standby_seeking0 = false;
-                        }
-                    } else if !stb.IsSeeking().as_bool()
-                        && stb.HasVideo().as_bool()
-                        && stb.GetReadyState() >= 3
-                    {
-                        let _ = stb.Pause();
-                        let _ = stb.SetCurrentTime(0.0);
-                        s.standby_seeking0 = true;
-                    }
-                }
-            }
-
-            // Relevo directo sin saltar fotogramas: pre-arranca 1 fotograma antes del final desde 0.000s exacto
-            if !s.is_still {
-                if let (Some(act), Some(stb)) = (&s.active, &s.standby) {
-                    let dur = act.GetDuration();
-                    let cur = act.GetCurrentTime();
-                    let rem = if dur.is_finite() { dur - cur } else { f64::INFINITY };
-                    if dur.is_finite() && dur > 0.8 && s.standby_ready {
-                        if !s.preroll_started && rem <= PREROLL_SECS {
-                            let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
-                            let _ = stb.Play();
-                            s.preroll_started = true;
-                        }
-                        let video_stalled_near_end =
-                            rem <= 0.06 && s.last_frame_at.elapsed() >= Duration::from_millis(24);
-                        if act.IsEnded().as_bool() || rem <= 0.004 || video_stalled_near_end {
-                            let _ = act.Pause();
-                            let _ = act.SetMuted(true);
-                            let _ = act.SetVolume(0.0);
-                            let _ = stb.SetMuted(s.volume == 0);
-                            let _ = stb.SetVolume(s.volume as f64 / 100.0);
-                            if !s.preroll_started {
-                                let _ = stb.SetPlaybackRate(s.speed as f64 / 100.0);
-                                let _ = stb.Play();
-                            }
-                            std::mem::swap(&mut s.active, &mut s.standby);
-                            s.standby_ready = false;
-                            s.standby_seeking0 = false;
-                            s.preroll_started = false;
-                            s.reset_at = Some(Instant::now() + Duration::from_millis(300));
-                            s.last_frame_at = Instant::now();
-                            s.last_pts = -1;
-                        }
-                    } else if act.IsEnded().as_bool() {
-                        let _ = act.SetCurrentTime(0.0);
-                        let _ = act.Play();
-                    }
-                }
             }
 
             if let (Some(eng), Some(swap)) = (&s.active, &s.sc) {
@@ -561,7 +448,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                         let bg = MFARGB { rgbRed: 0, rgbGreen: 0, rgbBlue: 0, rgbAlpha: 255 };
                         if eng.TransferVideoFrame(&back, Some(&src), &dst, Some(&bg)).is_ok() {
                             s.last_pts = pts;
-                            s.last_frame_at = Instant::now();
                             let _ = swap.Present(1, DXGI_PRESENT(0));
                             if s.is_still {
                                 shutdown_engine(&mut s.active);
@@ -569,6 +455,11 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
                             } else if s.paused {
                                 let _ = eng.Pause();
                                 trim_process(&s.gpu);
+                            } else {
+                                s.trim_frames = s.trim_frames.saturating_add(1);
+                                if s.trim_frames == 1 || s.trim_frames == 120 {
+                                    trim_process(&s.gpu);
+                                }
                             }
                         }
                     }
@@ -578,7 +469,6 @@ fn render_thread(rx: mpsc::Receiver<Cmd>) {
             }
         }
         shutdown_engine(&mut s.active);
-        shutdown_engine(&mut s.standby);
         timeEndPeriod(1);
     }
 }
